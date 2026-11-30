@@ -40,7 +40,6 @@ custom_config_auto = {
 
 # -------------------------------------------------------
 def load_data(root, modality, splits, train_num):
-	# train_num for KAIST
 	imgs_path = utils.list_dronevehicle_images(root, modality, splits, train_num)
 	random.shuffle(imgs_path)
 	return imgs_path

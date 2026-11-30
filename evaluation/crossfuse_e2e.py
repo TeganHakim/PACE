@@ -4,7 +4,7 @@ import sys
 from common import ROOT
 
 def main():
-    source=ROOT/'baseline/CrossFuse/evaluate_color.py'
+    source=ROOT/'baseline/CrossFuse/evaluate.py'
     sys.path.insert(0,str(source.parent))
     sys.argv=[str(source),*sys.argv[1:],'--save-fused']
     runpy.run_path(str(source),run_name='__main__')

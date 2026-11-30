@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Held-out, end-to-end PACE selective-fusion and YOLO11n evaluation.
+"""
+Held-out, end-to-end PACE selective-fusion and YOLO11n evaluation.
 
 Run from the PACE repository root:
-    python pace/evaluate.py --split test --max-samples 100 --device auto
+    python pace/evaluate_interpolate_encoder.py --split test --max-samples 100 --device auto
+
+Use --max-samples 0 for the complete test split.
 
 Pipeline: RGB/IR -> frozen encoders -> quality estimates -> reliability gate
           -> LocalCrossFuse -> one YOLO11n detection -> NMS/metrics.
 
-Quality prediction uses original-resolution images; fusion uses 256x256.
+Quality prediction uses original-resolution images; fusion uses interpolated 256x256 tensors.
 The fused tensor is already normalized to [0,1] before YOLO inference.
 Outputs retain the existing JSON/CSV names and visualization structure.
 """
@@ -85,13 +88,9 @@ def safe_torch_load(path, device):
 
 def load_detector(path, device):
     """
-
     Extract the detector trained inside Trans_FuseNet.
-
     CrossFuse saved the complete Trans_FuseNet state_dict, so detector
-
     parameters are stored under keys beginning with 'detector.'.
-
     """
     if not path.is_file():
         raise FileNotFoundError('Detector checkpoint not found: {}'.format(path))
@@ -132,15 +131,10 @@ def load_samples(split, maximum):
 
 def prepare_sample(encoders, estimators, scales, gate_model, rgb, ir, rgb_original, ir_original):
     """
-
     Match the working validation script's prepare() function.
-
     Fusion inputs are resized to 256x256. Quality is predicted from
-
     original-resolution inputs. The four encoder feature tensors are
-
     passed into LocalCrossFuse to avoid re-encoding the images.
-
     """
     rgb_shallow_original, rgb_deep_original = encoders["rgb"](rgb_original * 255.0)
     ir_shallow_original, ir_deep_original = encoders["ir"](ir_original * 255.0)
@@ -164,11 +158,8 @@ def prepare_sample(encoders, estimators, scales, gate_model, rgb, ir, rgb_origin
 
 def run_pace(local_model, rgb, ir, prepared):
     """
-
     Run the same LocalCrossFuse call used by the working validation
-
     script. Its 'out' value is the normalized fused image [0, 1].
-
     """
     output = local_model(rgb, ir, prepared['rgb_quality'], prepared['ir_quality'], prepared['gate'], encoded_features=prepared['encoded_features'])
     if not isinstance(output, dict) or 'out' not in output:
@@ -203,13 +194,9 @@ def image_numpy_255(tensor):
 
 def fused_numpy(tensor):
     """
-
     Convert LocalCrossFuse output['out'] from [0,1] to uint8 [0,255].
-
     This conversion is only for visualization and image metrics.
-
     Never use this uint8 image as the detector input.
-
     """
     return image_numpy_01(tensor)
 
