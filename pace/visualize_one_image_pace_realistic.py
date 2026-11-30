@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
@@ -40,7 +41,6 @@ import numpy as np
 import torch
 from ultralytics.nn.tasks import DetectionModel
 from ultralytics.utils.nms import non_max_suppression
-
 
 # ---------------------------------------------------------------------
 # Repository paths and imports
@@ -80,25 +80,27 @@ from inference import (
 )
 from train_conv_trans import CLASS_TO_ID, ID_TO_CLASS, load_targets
 
-
 # ---------------------------------------------------------------------
 # Plot defaults
 # ---------------------------------------------------------------------
 
-plt.rcParams.update({
-    "figure.dpi": 150,
-    "savefig.dpi": 300,
-    "savefig.bbox": "tight",
-    "font.family": "DejaVu Sans",
-    "font.size": 10,
-    "axes.titlesize": 12,
-    "axes.titleweight": "semibold",
-})
+plt.rcParams.update(
+    {
+        "figure.dpi": 150,
+        "savefig.dpi": 300,
+        "savefig.bbox": "tight",
+        "font.family": "DejaVu Sans",
+        "font.size": 10,
+        "axes.titlesize": 12,
+        "axes.titleweight": "semibold",
+    }
+)
 
 
 # ---------------------------------------------------------------------
 # Arguments and sample selection
 # ---------------------------------------------------------------------
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -129,20 +131,12 @@ def parse_args():
     parser.add_argument(
         "--detector-weights",
         type=Path,
-        default=(
-            CROSSFUSE_ROOT
-            / "models"
-            / "transfuse"
-            / "fusetrans_epoch_28.model"
-        ),
+        default=(CROSSFUSE_ROOT / "models" / "transfuse" / "fusetrans_epoch_28.model"),
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=(
-            HERE
-            / "visualize_one_image_pace_realistic_degraded_v2"
-        ),
+        default=(HERE / "visualize_one_image_pace_realistic_degraded_v2"),
     )
 
     args = parser.parse_args()
@@ -171,17 +165,14 @@ def read_metadata(dataset_root):
     path = dataset_root / "metadata.csv"
     if not path.is_file():
         raise FileNotFoundError(
-            "Expected metadata.csv, matching evaluation/eval_metrics.py: "
-            + str(path)
+            "Expected metadata.csv, matching evaluation/eval_metrics.py: " + str(path)
         )
 
     with path.open(newline="") as file:
         rows = list(csv.DictReader(file))
 
     return {
-        Path(row.get("pair_id", "")).stem: row
-        for row in rows
-        if row.get("pair_id")
+        Path(row.get("pair_id", "")).stem: row for row in rows if row.get("pair_id")
     }
 
 
@@ -196,22 +187,16 @@ def paired_sample_ids(dataset_root, split):
 
     if not rgb_dir.is_dir() or not ir_dir.is_dir():
         raise FileNotFoundError(
-            "Expected paired image directories: {} and {}".format(
-                rgb_dir, ir_dir
-            )
+            "Expected paired image directories: {} and {}".format(rgb_dir, ir_dir)
         )
 
     ids = sorted(
-        path.stem
-        for path in ir_dir.glob("*.jpg")
-        if (rgb_dir / path.name).is_file()
+        path.stem for path in ir_dir.glob("*.jpg") if (rgb_dir / path.name).is_file()
     )
 
     if not ids:
         raise RuntimeError(
-            "No paired RGB/IR JPG images found under {}".format(
-                split_root
-            )
+            "No paired RGB/IR JPG images found under {}".format(split_root)
         )
 
     return ids
@@ -244,6 +229,7 @@ def select_sample(args, ids):
 # Checkpoint loading
 # ---------------------------------------------------------------------
 
+
 def safe_torch_load(path, device):
     try:
         return torch.load(
@@ -269,8 +255,7 @@ def load_pace_models(device, context_features, batch_size):
     but explicitly load the 256-trained quality checkpoints.
     """
     encoders = {
-        modality: load_encoder(modality, device).eval()
-        for modality in ("rgb", "ir")
+        modality: load_encoder(modality, device).eval() for modality in ("rgb", "ir")
     }
 
     for encoder in encoders.values():
@@ -278,25 +263,24 @@ def load_pace_models(device, context_features, batch_size):
 
     # Load the trained Trans_FuseNet fusion baseline.
     baseline = Trans_FuseNet(**FUSION_CONFIG)
-    baseline_path = (
-        CROSSFUSE_ROOT
-        / "models"
-        / "transfuse"
-        / "fusetrans_epoch_28.model"
-    )
+    baseline_path = CROSSFUSE_ROOT / "models" / "transfuse" / "fusetrans_epoch_28.model"
     baseline_checkpoint = safe_torch_load(baseline_path, device)
     baseline_state = unwrap_state(baseline_checkpoint)
     baseline.load_state_dict(baseline_state, strict=True)
     baseline = baseline.to(device).eval().requires_grad_(False)
 
-    local_model = LocalCrossFuse(
-        rgb_encoder=encoders["rgb"],
-        ir_encoder=encoders["ir"],
-        baseline=baseline,
-        grid_size=8,
-        context_features=context_features,
-        batch_size=batch_size,
-    ).to(device).eval()
+    local_model = (
+        LocalCrossFuse(
+            rgb_encoder=encoders["rgb"],
+            ir_encoder=encoders["ir"],
+            baseline=baseline,
+            grid_size=8,
+            context_features=context_features,
+            batch_size=batch_size,
+        )
+        .to(device)
+        .eval()
+    )
 
     # Load both quality estimators trained with 256x256 inputs.
     estimators = {}
@@ -304,9 +288,7 @@ def load_pace_models(device, context_features, batch_size):
 
     for modality in ("rgb", "ir"):
         checkpoint_path = (
-            QUALITY_ROOT
-            / "checkpoints"
-            / "quality_{}.pt".format(modality)
+            QUALITY_ROOT / "checkpoints" / "quality_{}.pt".format(modality)
         )
 
         if not checkpoint_path.is_file():
@@ -319,26 +301,18 @@ def load_pace_models(device, context_features, batch_size):
         checkpoint = safe_torch_load(checkpoint_path, device)
         if not isinstance(checkpoint, dict):
             raise TypeError(
-                "Expected a checkpoint dictionary at {}".format(
-                    checkpoint_path
-                )
+                "Expected a checkpoint dictionary at {}".format(checkpoint_path)
             )
 
         in_channels = int(checkpoint["in_channels"])
-        estimator = SpatialQualityEstimator(
-            in_channels=in_channels
-        )
+        estimator = SpatialQualityEstimator(in_channels=in_channels)
         estimator.load_state_dict(
             checkpoint["model_state_dict"],
             strict=True,
         )
 
-        estimators[modality] = (
-            estimator.to(device).eval().requires_grad_(False)
-        )
-        scales[modality] = float(
-            checkpoint.get("extra_feature_scale", 10.0)
-        )
+        estimators[modality] = estimator.to(device).eval().requires_grad_(False)
+        scales[modality] = float(checkpoint.get("extra_feature_scale", 10.0))
 
         print(
             "{} estimator: {} | epoch={} | input_channels={} | scale={}".format(
@@ -351,9 +325,7 @@ def load_pace_models(device, context_features, batch_size):
         )
 
     # Load the trained reliability gate.
-    gate_path = (
-        GATE_ROOT / "checkpoints" / "reliability_gate_best.pt"
-    )
+    gate_path = GATE_ROOT / "checkpoints" / "reliability_gate_best.pt"
     gate_checkpoint = safe_torch_load(gate_path, device)
     gate_state = unwrap_state(gate_checkpoint)
     hidden_dim = int(
@@ -364,37 +336,29 @@ def load_pace_models(device, context_features, batch_size):
 
     gate_model = ReliabilityGate(hidden_dim=hidden_dim)
     gate_model.load_state_dict(gate_state, strict=True)
-    gate_model = (
-        gate_model.to(device).eval().requires_grad_(False)
-    )
+    gate_model = gate_model.to(device).eval().requires_grad_(False)
 
     return encoders, local_model, estimators, scales, gate_model
 
 
 def load_detector(path, device):
     if not path.is_file():
-        raise FileNotFoundError(
-            "Detector checkpoint not found: {}".format(path)
-        )
+        raise FileNotFoundError("Detector checkpoint not found: {}".format(path))
 
     checkpoint = safe_torch_load(path, device)
     state = unwrap_state(checkpoint)
 
     if not isinstance(state, dict):
-        raise TypeError(
-            "Expected a detector state_dict, got {}".format(type(state))
-        )
+        raise TypeError("Expected a detector state_dict, got {}".format(type(state)))
 
     detector_state = {
-        key[len("detector."):]: value
+        key[len("detector.") :]: value
         for key, value in state.items()
         if key.startswith("detector.")
     }
 
     if not detector_state:
-        raise RuntimeError(
-            "No detector.* parameters found in {}".format(path)
-        )
+        raise RuntimeError("No detector.* parameters found in {}".format(path))
 
     detector = DetectionModel(
         "yolo11n.yaml",
@@ -411,16 +375,10 @@ def load_detector(path, device):
 # PACE inference
 # ---------------------------------------------------------------------
 
+
 @torch.inference_mode()
 def prepare_sample(
-    encoders,
-    estimators,
-    scales,
-    gate_model,
-    rgb,
-    ir,
-    rgb_original,
-    ir_original
+    encoders, estimators, scales, gate_model, rgb, ir, rgb_original, ir_original
 ):
     """
     Both quality estimators were trained on 256x256 images.
@@ -444,10 +402,14 @@ def prepare_sample(
     # )
 
     # gate = gate_model(rgb_quality, ir_quality)
-    rgb_shallow, rgb_deep = encoders['rgb'](rgb * 255.0)
-    ir_shallow, ir_deep = encoders['ir'](ir * 255.0)
-    rgb_quality = predict_quality_from_original(encoders['rgb'], estimators['rgb'], scales['rgb'], rgb_original)
-    ir_quality = predict_quality_from_original(encoders['ir'], estimators['ir'], scales['ir'], ir_original)
+    rgb_shallow, rgb_deep = encoders["rgb"](rgb * 255.0)
+    ir_shallow, ir_deep = encoders["ir"](ir * 255.0)
+    rgb_quality = predict_quality_from_original(
+        encoders["rgb"], estimators["rgb"], scales["rgb"], rgb_original
+    )
+    ir_quality = predict_quality_from_original(
+        encoders["ir"], estimators["ir"], scales["ir"], ir_original
+    )
     gate = gate_model(rgb_quality, ir_quality)
 
     expected_shape = (1, 1, 8, 8)
@@ -490,9 +452,7 @@ def run_pace(local_model, rgb, ir, prepared):
     )
 
     if not isinstance(output, dict) or "out" not in output:
-        raise RuntimeError(
-            "LocalCrossFuse must return a dictionary containing 'out'."
-        )
+        raise RuntimeError("LocalCrossFuse must return a dictionary containing 'out'.")
 
     fused = output["out"]
 
@@ -500,9 +460,7 @@ def run_pace(local_model, rgb, ir, prepared):
         raise TypeError("LocalCrossFuse output['out'] must be a tensor.")
     if fused.ndim != 4 or fused.shape[1] != 1:
         raise ValueError(
-            "Expected fused output [B,1,H,W], got {}.".format(
-                tuple(fused.shape)
-            )
+            "Expected fused output [B,1,H,W], got {}.".format(tuple(fused.shape))
         )
     if not torch.isfinite(fused).all():
         raise ValueError("Fused image contains NaN or Inf.")
@@ -541,15 +499,11 @@ def detect(detector, image, nms_confidence, nms_iou):
 # Conversion and drawing helpers
 # ---------------------------------------------------------------------
 
+
 def tensor_image(tensor):
     if tensor.ndim != 4 or tensor.shape[0] != 1:
-        raise ValueError(
-            "Expected [1,1,H,W], got {}".format(tuple(tensor.shape))
-        )
-    return (
-        tensor.detach().float().cpu()[0, 0]
-        .clamp(0, 1).numpy()
-    )
+        raise ValueError("Expected [1,1,H,W], got {}".format(tuple(tensor.shape)))
+    return tensor.detach().float().cpu()[0, 0].clamp(0, 1).numpy()
 
 
 def load_rgb_display(path, width, height):
@@ -562,9 +516,7 @@ def load_rgb_display(path, width, height):
     if bgr is None:
         raise FileNotFoundError("Could not read RGB image: {}".format(path))
 
-    bgr = cv2.resize(
-        bgr, (width, height), interpolation=cv2.INTER_AREA
-    )
+    bgr = cv2.resize(bgr, (width, height), interpolation=cv2.INTER_AREA)
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     return rgb.astype(np.float32) / 255.0
 
@@ -581,15 +533,11 @@ def restore_rgb_chroma(rgb_image, fused_luminance):
     """
     if rgb_image.ndim != 3 or rgb_image.shape[2] != 3:
         raise ValueError(
-            "Expected RGB display image [H,W,3], got {}".format(
-                rgb_image.shape
-            )
+            "Expected RGB display image [H,W,3], got {}".format(rgb_image.shape)
         )
     if fused_luminance.ndim != 2:
         raise ValueError(
-            "Expected fused luminance [H,W], got {}".format(
-                fused_luminance.shape
-            )
+            "Expected fused luminance [H,W], got {}".format(fused_luminance.shape)
         )
     if rgb_image.shape[:2] != fused_luminance.shape:
         raise ValueError(
@@ -598,14 +546,10 @@ def restore_rgb_chroma(rgb_image, fused_luminance):
             )
         )
 
-    rgb_u8 = np.clip(
-        np.rint(rgb_image * 255.0), 0, 255
-    ).astype(np.uint8)
+    rgb_u8 = np.clip(np.rint(rgb_image * 255.0), 0, 255).astype(np.uint8)
     ycrcb = cv2.cvtColor(rgb_u8, cv2.COLOR_RGB2YCrCb)
 
-    ycrcb[:, :, 0] = np.clip(
-        np.rint(fused_luminance * 255.0), 0, 255
-    ).astype(np.uint8)
+    ycrcb[:, :, 0] = np.clip(np.rint(fused_luminance * 255.0), 0, 255).astype(np.uint8)
 
     fused_rgb = cv2.cvtColor(ycrcb, cv2.COLOR_YCrCb2RGB)
     return fused_rgb.astype(np.float32) / 255.0
@@ -614,9 +558,7 @@ def restore_rgb_chroma(rgb_image, fused_luminance):
 def tensor_map(tensor, name):
     if tensor.ndim != 4 or tensor.shape[0] != 1:
         raise ValueError(
-            "{} must be [1,1,h,w], got {}".format(
-                name, tuple(tensor.shape)
-            )
+            "{} must be [1,1,h,w], got {}".format(name, tuple(tensor.shape))
         )
     result = tensor.detach().float().cpu()[0, 0].numpy()
     if not np.isfinite(result).all():
@@ -636,15 +578,17 @@ def draw_ground_truth(ax, targets, width, height):
         rect_width = float(box_width) * width
         rect_height = float(box_height) * height
 
-        ax.add_patch(Rectangle(
-            (x1, y1),
-            rect_width,
-            rect_height,
-            fill=False,
-            edgecolor="#ffb000",
-            linewidth=1.6,
-            linestyle="--",
-        ))
+        ax.add_patch(
+            Rectangle(
+                (x1, y1),
+                rect_width,
+                rect_height,
+                fill=False,
+                edgecolor="#ffb000",
+                linewidth=1.6,
+                linestyle="--",
+            )
+        )
         ax.text(
             x1,
             max(2, y1 - 3),
@@ -670,14 +614,16 @@ def draw_predictions(ax, prediction, confidence):
             continue
 
         x1, y1, x2, y2 = [float(value) for value in box]
-        ax.add_patch(Rectangle(
-            (x1, y1),
-            x2 - x1,
-            y2 - y1,
-            fill=False,
-            edgecolor="#00e676",
-            linewidth=1.6,
-        ))
+        ax.add_patch(
+            Rectangle(
+                (x1, y1),
+                x2 - x1,
+                y2 - y1,
+                fill=False,
+                edgecolor="#00e676",
+                linewidth=1.6,
+            )
+        )
         ax.text(
             x1,
             max(2, y1 - 3),
@@ -707,6 +653,7 @@ def save_figure(fig, path):
 # Visualizations
 # ---------------------------------------------------------------------
 
+
 def plot_inputs_quality(rgb, ir, rgb_q, ir_q, sample_id, out):
     fig, axes = plt.subplots(2, 2, figsize=(12, 9))
 
@@ -719,9 +666,7 @@ def plot_inputs_quality(rgb, ir, rgb_q, ir_q, sample_id, out):
         (axes[1, 0], rgb_q, "(c) RGB predicted quality"),
         (axes[1, 1], ir_q, "(d) IR predicted quality"),
     ):
-        image = ax.imshow(
-            quality, cmap="viridis", vmin=0, vmax=1
-        )
+        image = ax.imshow(quality, cmap="viridis", vmin=0, vmax=1)
         ax.set_title(title)
         ax.set_xlabel("Patch column")
         ax.set_ylabel("Patch row")
@@ -754,14 +699,16 @@ def plot_quality_overlays(rgb, ir, rgb_q, ir_q, sample_id, out):
             vmax=1,
             alpha=0.48,
             interpolation="nearest",
-            extent=(-0.5, image.shape[1] - 0.5,
-                    image.shape[0] - 0.5, -0.5),
+            extent=(-0.5, image.shape[1] - 0.5, image.shape[0] - 0.5, -0.5),
         )
         ax.set_title(title)
         ax.set_axis_off()
 
     fig.colorbar(
-        overlay, ax=axes, fraction=0.035, pad=0.025,
+        overlay,
+        ax=axes,
+        fraction=0.035,
+        pad=0.025,
         label="Predicted quality",
     )
     fig.suptitle(
@@ -776,9 +723,7 @@ def plot_quality_overlays(rgb, ir, rgb_q, ir_q, sample_id, out):
 def plot_gate(gate, rgb, ir, sample_id, out):
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
 
-    image = axes[0].imshow(
-        gate, cmap="RdYlBu_r", vmin=0, vmax=1
-    )
+    image = axes[0].imshow(gate, cmap="RdYlBu_r", vmin=0, vmax=1)
     axes[0].set_title("Predicted reliability gate")
     axes[0].set_xlabel("Patch column")
     axes[0].set_ylabel("Patch row")
@@ -796,8 +741,7 @@ def plot_gate(gate, rgb, ir, sample_id, out):
             vmax=1,
             alpha=0.42,
             interpolation="nearest",
-            extent=(-0.5, source.shape[1] - 0.5,
-                    source.shape[0] - 0.5, -0.5),
+            extent=(-0.5, source.shape[1] - 0.5, source.shape[0] - 0.5, -0.5),
         )
         ax.set_title(title)
         ax.set_axis_off()
@@ -850,20 +794,21 @@ def plot_detection_comparison(
             ax.imshow(np.clip(image, 0, 1))
         draw_ground_truth(ax, targets, width, height)
         draw_predictions(ax, prediction, confidence)
-        count = int(
-            np.count_nonzero(prediction["scores"] >= confidence)
-        )
+        count = int(np.count_nonzero(prediction["scores"] >= confidence))
         ax.set_title("{} — {} detections".format(title, count))
         ax.set_axis_off()
 
     fig.legend(
         handles=[
             Patch(
-                facecolor="none", edgecolor="#ffb000",
-                linestyle="--", label="Ground truth",
+                facecolor="none",
+                edgecolor="#ffb000",
+                linestyle="--",
+                label="Ground truth",
             ),
             Patch(
-                facecolor="none", edgecolor="#00e676",
+                facecolor="none",
+                edgecolor="#00e676",
                 label="Predicted detection",
             ),
         ],
@@ -909,11 +854,14 @@ def plot_pace_ground_truth(fused, prediction, targets, confidence, sample_id, ou
     fig.legend(
         handles=[
             Patch(
-                facecolor="none", edgecolor="#ffb000",
-                linestyle="--", label="Ground truth",
+                facecolor="none",
+                edgecolor="#ffb000",
+                linestyle="--",
+                label="Ground truth",
             ),
             Patch(
-                facecolor="none", edgecolor="#00e676",
+                facecolor="none",
+                edgecolor="#00e676",
                 label="PACE prediction",
             ),
         ],
@@ -934,6 +882,7 @@ def plot_pace_ground_truth(fused, prediction, targets, confidence, sample_id, ou
 # Main
 # ---------------------------------------------------------------------
 
+
 def main():
     args = parse_args()
     set_seed(args.seed)
@@ -949,12 +898,8 @@ def main():
     split_root = dataset_root / args.split
     rgb_path = split_root / "rgb" / "{}.jpg".format(sample_id)
     ir_path = split_root / "ir" / "{}.jpg".format(sample_id)
-    rgb_xml = (
-        split_root / "rgb_annotations" / "{}.xml".format(sample_id)
-    )
-    ir_xml = (
-        split_root / "ir_annotations" / "{}.xml".format(sample_id)
-    )
+    rgb_xml = split_root / "rgb_annotations" / "{}.xml".format(sample_id)
+    ir_xml = split_root / "ir_annotations" / "{}.xml".format(sample_id)
 
     for path in (rgb_path, ir_path, rgb_xml, ir_xml):
         if not path.is_file():
@@ -980,12 +925,10 @@ def main():
             )
         )
 
-    encoders, local_model, estimators, scales, gate_model = (
-        load_pace_models(
-            device,
-            args.context_features,
-            args.batch_size,
-        )
+    encoders, local_model, estimators, scales, gate_model = load_pace_models(
+        device,
+        args.context_features,
+        args.batch_size,
     )
     detector = load_detector(args.detector_weights, device)
 
@@ -1019,15 +962,7 @@ def main():
 
     with torch.inference_mode():
         prepared = prepare_sample(
-            encoders,
-            estimators,
-            scales,
-            gate_model,
-            rgb,
-            ir,
-            rgb_original,
-            ir_original
-
+            encoders, estimators, scales, gate_model, rgb, ir, rgb_original, ir_original
         )
 
         fused = run_pace(
@@ -1039,28 +974,30 @@ def main():
 
         # Same detector for RGB-only, IR-only, and PACE.
         rgb_prediction = detect(
-            detector, rgb.float(),
-            args.nms_confidence, args.nms_iou,
+            detector,
+            rgb.float(),
+            args.nms_confidence,
+            args.nms_iou,
         )
         ir_prediction = detect(
-            detector, ir.float(),
-            args.nms_confidence, args.nms_iou,
+            detector,
+            ir.float(),
+            args.nms_confidence,
+            args.nms_iou,
         )
         pace_prediction = detect(
-            detector, fused.float(),
-            args.nms_confidence, args.nms_iou,
+            detector,
+            fused.float(),
+            args.nms_confidence,
+            args.nms_iou,
         )
 
     # Keep the model/detector inputs grayscale, but retain the visible
     # RGB chrominance for color visualization of the fused result.
     ir_image = tensor_image(ir)
     fused_image = tensor_image(fused)
-    rgb_image = load_rgb_display(
-        rgb_path, width=rgb.shape[-1], height=rgb.shape[-2]
-    )
-    fused_color_image = restore_rgb_chroma(
-        rgb_image, fused_image
-    )
+    rgb_image = load_rgb_display(rgb_path, width=rgb.shape[-1], height=rgb.shape[-2])
+    fused_color_image = restore_rgb_chroma(rgb_image, fused_image)
     rgb_quality = tensor_map(prepared["rgb_quality"], "RGB quality")
     ir_quality = tensor_map(prepared["ir_quality"], "IR quality")
     gate = tensor_map(prepared["gate"], "Reliability gate")
@@ -1071,27 +1008,41 @@ def main():
     # Preserve the grayscale model output for reproducibility and
     # detector evaluation; save the color-restored visualization too.
     np.save(output_dir / "fused_image.npy", fused_image)
-    np.save(
-        output_dir / "fused_color_image.npy", fused_color_image
-    )
+    np.save(output_dir / "fused_color_image.npy", fused_color_image)
     plt.imsave(
         output_dir / "fused_color_image.png",
         np.clip(fused_color_image, 0, 1),
     )
 
     plot_inputs_quality(
-        rgb_image, ir_image, rgb_quality, ir_quality,
-        sample_id, output_dir,
+        rgb_image,
+        ir_image,
+        rgb_quality,
+        ir_quality,
+        sample_id,
+        output_dir,
     )
     plot_quality_overlays(
-        rgb_image, ir_image, rgb_quality, ir_quality,
-        sample_id, output_dir,
+        rgb_image,
+        ir_image,
+        rgb_quality,
+        ir_quality,
+        sample_id,
+        output_dir,
     )
     plot_gate(
-        gate, rgb_image, ir_image, sample_id, output_dir,
+        gate,
+        rgb_image,
+        ir_image,
+        sample_id,
+        output_dir,
     )
     plot_fusion(
-        rgb_image, ir_image, fused_color_image, sample_id, output_dir,
+        rgb_image,
+        ir_image,
+        fused_color_image,
+        sample_id,
+        output_dir,
     )
     plot_detection_comparison(
         rgb_image,
@@ -1116,17 +1067,13 @@ def main():
         output_dir,
     )
 
-    print("\nDetection comparison (confidence >= {:.2f}):".format(
-        args.confidence
-    ))
+    print("\nDetection comparison (confidence >= {:.2f}):".format(args.confidence))
     for name, prediction in (
         ("RGB-only", rgb_prediction),
         ("IR-only", ir_prediction),
         ("PACE", pace_prediction),
     ):
-        count = int(
-            np.count_nonzero(prediction["scores"] >= args.confidence)
-        )
+        count = int(np.count_nonzero(prediction["scores"] >= args.confidence))
         print("  {:10s}: {} detections".format(name, count))
 
     print("\nQuality statistics:")

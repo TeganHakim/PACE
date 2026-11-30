@@ -1,4 +1,10 @@
-"""Read-only CUDA/Jetson readiness report; safe to run on macOS too."""
+"""
+Read-only CUDA/Jetson readiness report; safe to run on macOS too.
+
+Simply run: python evaluation/jetson_preflight.py
+
+Results will dictate whether the system is ready and safe to run evaluation
+"""
 import argparse
 import json
 import platform

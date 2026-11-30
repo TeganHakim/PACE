@@ -2,6 +2,7 @@
 
 Usage: python -m pace.training.quality_estimator --help
 """
+
 from ._legacy import run_legacy
 
 

@@ -172,20 +172,7 @@ def test(model_auto_ir, model_auto_vi, model_trans, shift_flag, ir_path, vi_path
             (0, 255, 0),
             1
         )
-    cv2.imwrite(os.path.join(output_path, "det_" + ir_name), img_out)
-    # ir_self = outputs['ir_self']
-    # vi_self = outputs['vi_self']
-    # fuse_cross = outputs['fuse_cross']
-    # # ---------------------------------------------
-    
-    # ---------------------------------------------
-    # path_out = output_path + '/results_crossfuse_'
-    # path_out_fea = output_path_fea + '/result_crossfuse_'
-    # utils.save_image_color(img_out, vi_cb, vi_cr, path_out + ir_name)
-    # utils.save_image(ir_self, path_out_fea + 'irself_' + ir_name)
-    # utils.save_image(vi_self, path_out_fea + 'viself_' + ir_name)
-    # utils.save_image(fuse_cross, path_out_fea + 'cross_' + ir_name)
-    
+    cv2.imwrite(os.path.join(output_path, "det_" + ir_name), img_out)    
     print('Done. ', ir_name)
 
 
@@ -222,8 +209,6 @@ if __name__ == "__main__":
     resume_model_auto_ir = "./models/autoencoder/auto_encoder_epoch_4_ir.model"
     resume_model_auto_vi = "./models/autoencoder/auto_encoder_epoch_4_rgb.model"
     
-    # model_path_auto = "./models/autoencoder/auto_encoder_epoch_3.model"
-    # model_path_trans = "./models/transfuse/fusetrans_epoch_32_bs_8_num_20k_lr_0.1_s1_c1.model"
     model_path_trans = "./models/transfuse/fusetrans_epoch_10.model"
     # ----------------------------------------------------
     img_flag = True

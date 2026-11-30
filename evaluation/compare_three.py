@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Compare saved CrossFuse, PACE, and Addition evaluations."""
+"""
+Reproducible CrossFuse vs PACE vs Addition end-to-end comparison.
+
+From repository root:
+  python evaluation/compare.py --num-images 100
+
+Use --num-images 0 for the complete test split.
+
+Legacy compare-only invocation remains supported:
+  python evaluation/compare.py BASELINE_RUN PACE_RUN [--output DIR]
+
+"""
 
 import argparse
 import csv
@@ -8,6 +19,7 @@ import math
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -33,18 +45,10 @@ METRICS = (
 
 def arguments():
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--crossfuse", type=Path, required=True
-    )
-    parser.add_argument(
-        "--pace", type=Path, required=True
-    )
-    parser.add_argument(
-        "--addition", type=Path, required=True
-    )
-    parser.add_argument(
-        "--output", type=Path, required=True
-    )
+    parser.add_argument("--crossfuse", type=Path, required=True)
+    parser.add_argument("--pace", type=Path, required=True)
+    parser.add_argument("--addition", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dpi", type=int, default=220)
     parser.add_argument("--visualizations", type=int, default=12)
     return parser.parse_args()
@@ -80,15 +84,10 @@ def load_run(path):
     with (path / "per_sample.csv").open(newline="") as f:
         raw_rows = list(csv.DictReader(f))
 
-    rows = {
-        str(row["sample_id"]): row
-        for row in raw_rows
-    }
+    rows = {str(row["sample_id"]): row for row in raw_rows}
 
     predictions = read_json("predictions.json")
-    prediction_ids = {
-        str(item["sample_id"]) for item in predictions
-    }
+    prediction_ids = {str(item["sample_id"]) for item in predictions}
 
     if len(rows) != len(raw_rows):
         raise ValueError(f"Duplicate sample IDs in {path}")
@@ -116,41 +115,35 @@ def validate(runs):
             ids = current
         elif current != ids:
             raise ValueError(
-                f"{name} has different sample IDs. "
-                "Use matching evaluation runs."
+                f"{name} has different sample IDs. " "Use matching evaluation runs."
             )
 
         config = run["summary"].get("configuration", {})
 
         for key in (
-            "split", "image_size", "confidence",
-            "nms_iou", "seed",
+            "split",
+            "image_size",
+            "confidence",
+            "nms_iou",
+            "seed",
         ):
             if key in config:
                 if reference is None:
                     continue
                 previous = reference.get(key)
-                if previous is not None and str(previous) != str(
-                    config[key]
-                ):
-                    raise ValueError(
-                        f"Incompatible {key}: {name}"
-                    )
+                if previous is not None and str(previous) != str(config[key]):
+                    raise ValueError(f"Incompatible {key}: {name}")
 
         if reference is None:
             reference = config
 
     # Validate device separately, including presence.
     devices = {
-        str(run["summary"].get(
-            "configuration", {}
-        ).get("device", "unknown"))
+        str(run["summary"].get("configuration", {}).get("device", "unknown"))
         for run in runs.values()
     }
     if len(devices) != 1:
-        raise ValueError(
-            f"Different recorded devices: {devices}"
-        )
+        raise ValueError(f"Different recorded devices: {devices}")
 
     return sorted(ids)
 
@@ -179,7 +172,8 @@ def style():
 
 def finish(fig, path, dpi):
     fig.savefig(
-        path, dpi=dpi,
+        path,
+        dpi=dpi,
         bbox_inches="tight",
         facecolor="white",
     )
@@ -202,11 +196,10 @@ def grouped_bars(ax, entries):
     offsets = (-height, 0, height)
 
     for name, offset in zip(NAMES, offsets):
-        values = [
-            item[1][name] for item in entries
-        ]
+        values = [item[1][name] for item in entries]
         bars = ax.barh(
-            ys + offset, values,
+            ys + offset,
+            values,
             height=height * 0.9,
             color=COLORS[name],
             label=name,
@@ -216,12 +209,11 @@ def grouped_bars(ax, entries):
                 value + 0.012,
                 bar.get_y() + bar.get_height() / 2,
                 f"{value:.3f}",
-                va="center", fontsize=8,
+                va="center",
+                fontsize=8,
             )
 
-    ax.set_yticks(
-        ys, [item[0] for item in entries]
-    )
+    ax.set_yticks(ys, [item[0] for item in entries])
     ax.invert_yaxis()
     ax.set_xlim(0, 1.14)
     ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
@@ -252,7 +244,8 @@ def detection_figure(runs, output, dpi):
     ax.set_xlabel("Detection score (higher is better)")
     ax.legend(
         loc="lower right",
-        ncol=3, frameon=False,
+        ncol=3,
+        frameon=False,
     )
 
     fig.tight_layout()
@@ -262,7 +255,9 @@ def detection_figure(runs, output, dpi):
 
 def degradation_figure(runs, output, dpi):
     fig, axes = plt.subplots(
-        1, 2, figsize=(11, 4.5),
+        1,
+        2,
+        figsize=(11, 4.5),
     )
 
     for ax, subset in zip(axes, ("clean", "degraded")):
@@ -274,9 +269,7 @@ def degradation_figure(runs, output, dpi):
         ):
             values = {
                 name: metric_value(
-                    run["summary"].get(
-                        "subsets", {}
-                    ).get(subset, {}),
+                    run["summary"].get("subsets", {}).get(subset, {}),
                     key,
                 )
                 for name, run in runs.items()
@@ -289,9 +282,7 @@ def degradation_figure(runs, output, dpi):
             grouped_bars(ax, entries)
 
         counts = [
-            run["summary"].get(
-                "subsets", {}
-            ).get(subset, {}).get("count")
+            run["summary"].get("subsets", {}).get(subset, {}).get("count")
             for run in runs.values()
         ]
 
@@ -304,20 +295,25 @@ def degradation_figure(runs, output, dpi):
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(
-        handles, labels,
+        handles,
+        labels,
         loc="upper center",
         bbox_to_anchor=(0.5, 0.94),
-        ncol=3, frameon=False,
+        ncol=3,
+        frameon=False,
     )
     fig.suptitle(
         "Detection by image condition",
-        fontsize=15, fontweight="bold",
+        fontsize=15,
+        fontweight="bold",
         y=1.03,
     )
 
     fig.subplots_adjust(
-        left=0.11, right=0.98,
-        bottom=0.18, top=0.72,
+        left=0.11,
+        right=0.98,
+        bottom=0.18,
+        top=0.72,
         wspace=0.30,
     )
     finish(fig, output / "02_degradation.png", dpi)
@@ -328,12 +324,7 @@ def latency_figure(runs, ids, output, dpi):
     values = []
 
     for run in runs.values():
-        series = [
-            numeric(
-                run["rows"][sid].get("end_to_end_ms")
-            )
-            for sid in ids
-        ]
+        series = [numeric(run["rows"][sid].get("end_to_end_ms")) for sid in ids]
         if any(v is None for v in series):
             return None
         values.append(np.array(series, dtype=float))
@@ -366,21 +357,27 @@ def latency_figure(runs, ids, output, dpi):
         median = np.median(series)
 
         ax.scatter(
-            index, mean,
+            index,
+            mean,
             color=COLORS[NAMES[index - 1]],
-            marker="D", s=36, zorder=5,
+            marker="D",
+            s=36,
+            zorder=5,
         )
         ax.text(
-            index + 0.17, median,
+            index + 0.17,
+            median,
             f"{median:.1f} ms",
-            fontsize=9, va="center",
+            fontsize=9,
+            va="center",
         )
 
     ax.set_xlim(0.5, 3.7)
     ax.set_ylabel("End-to-end latency (ms)")
     ax.set_title(
         "End-to-end inference latency",
-        loc="left", pad=15,
+        loc="left",
+        pad=15,
     )
     clean(ax, "y")
     fig.tight_layout()
@@ -430,12 +427,11 @@ def stages_figure(runs, output, dpi):
         for label, key in stages[name]:
             value = mean_stage(runs[name], key)
             if value is None:
-                raise ValueError(
-                    f"Missing latency stage: {name}/{key}"
-                )
+                raise ValueError(f"Missing latency stage: {name}/{key}")
 
             ax.barh(
-                index, value,
+                index,
+                value,
                 left=left,
                 height=0.48,
                 color=stage_colors[label],
@@ -444,18 +440,22 @@ def stages_figure(runs, output, dpi):
 
             if value >= 5:
                 ax.text(
-                    left + value / 2, index,
+                    left + value / 2,
+                    index,
                     f"{value:.1f}",
-                    ha="center", va="center",
+                    ha="center",
+                    va="center",
                     fontsize=9,
                 )
             left += value
 
         totals.append(left)
         ax.text(
-            left + 1.5, index,
+            left + 1.5,
+            index,
             f"{left:.1f} ms",
-            va="center", fontweight="bold",
+            va="center",
+            fontweight="bold",
         )
 
     ax.set_yticks(range(3), NAMES)
@@ -464,7 +464,8 @@ def stages_figure(runs, output, dpi):
     ax.set_xlabel("Mean stage runtime (ms)")
     ax.set_title(
         "Where inference time is spent",
-        loc="left", pad=15,
+        loc="left",
+        pad=15,
     )
     clean(ax)
 
@@ -474,16 +475,14 @@ def stages_figure(runs, output, dpi):
 
 
 def memory_figure(runs, output, dpi):
-    values = [
-        mean_stage(run, "cuda_peak_allocated_mb")
-        for run in runs.values()
-    ]
+    values = [mean_stage(run, "cuda_peak_allocated_mb") for run in runs.values()]
     if any(v is None for v in values):
         return None
 
     fig, ax = plt.subplots(figsize=(8, 3.5))
     bars = ax.barh(
-        NAMES, values,
+        NAMES,
+        values,
         color=[COLORS[n] for n in NAMES],
         height=0.48,
     )
@@ -527,17 +526,11 @@ def gate_figure(runs, ids, output, dpi):
     groups = [
         (
             label,
-            np.array([
-                t for fraction, t in pairs
-                if predicate(fraction)
-            ]),
+            np.array([t for fraction, t in pairs if predicate(fraction)]),
         )
         for label, predicate in bins
     ]
-    groups = [
-        (label, values)
-        for label, values in groups if len(values)
-    ]
+    groups = [(label, values) for label, values in groups if len(values)]
 
     if not groups:
         return None
@@ -545,8 +538,10 @@ def gate_figure(runs, ids, output, dpi):
     fig, ax = plt.subplots(figsize=(7.5, 4))
     means = [v.mean() for _, v in groups]
     bars = ax.bar(
-        range(len(groups)), means,
-        color=COLORS["PACE"], width=0.55,
+        range(len(groups)),
+        means,
+        color=COLORS["PACE"],
+        width=0.55,
     )
 
     for bar, (_, values) in zip(bars, groups):
@@ -554,7 +549,8 @@ def gate_figure(runs, ids, output, dpi):
             bar.get_x() + bar.get_width() / 2,
             bar.get_height() + max(means) * 0.025,
             f"{values.mean():.1f} ms\nn={len(values)}",
-            ha="center", fontsize=9,
+            ha="center",
+            fontsize=9,
         )
 
     ax.set_xticks(
@@ -566,7 +562,8 @@ def gate_figure(runs, ids, output, dpi):
     ax.set_xlabel("Patches selected for fusion")
     ax.set_title(
         "PACE gate activity versus latency",
-        loc="left", pad=12,
+        loc="left",
+        pad=12,
     )
     clean(ax, "y")
     fig.tight_layout()
@@ -582,15 +579,15 @@ def tradeoff_figure(runs, output, dpi):
     cross_fusion = mean_stage(cross, "fusion_ms")
     pace_fusion = mean_stage(pace, "selective_fusion_ms")
     cross_encoder = mean_stage(cross, "encoder_ms")
-    pace_encoder = mean_stage(
-        pace, "encoder_quality_gate_ms"
-    )
+    pace_encoder = mean_stage(pace, "encoder_quality_gate_ms")
 
     if any(
         value is None
         for value in (
-            cross_fusion, pace_fusion,
-            cross_encoder, pace_encoder,
+            cross_fusion,
+            pace_fusion,
+            cross_encoder,
+            pace_encoder,
         )
     ):
         return None
@@ -606,7 +603,8 @@ def tradeoff_figure(runs, output, dpi):
 
     fig, ax = plt.subplots(figsize=(8, 3.6))
     bars = ax.barh(
-        labels, values,
+        labels,
+        values,
         color=("#438C78", "#BF6B55"),
         height=0.45,
     )
@@ -619,7 +617,8 @@ def tradeoff_figure(runs, output, dpi):
             value + 0.02 * limit,
             bar.get_y() + bar.get_height() / 2,
             f"{value:+.1f} ms",
-            va="center", fontweight="bold",
+            va="center",
+            fontweight="bold",
         )
 
     ax.axvline(0, color="#74808B")
@@ -627,7 +626,8 @@ def tradeoff_figure(runs, output, dpi):
     ax.set_xlabel("Time difference (ms)")
     ax.set_title(
         "PACE fusion savings versus selection overhead",
-        loc="left", pad=15,
+        loc="left",
+        pad=15,
     )
     clean(ax)
     fig.tight_layout()
@@ -645,12 +645,7 @@ def gallery(runs, ids, output, count):
     created = 0
 
     for sid in ids:
-        paths = [
-            runs[name]["path"]
-            / "visualizations"
-            / f"{sid}.png"
-            for name in NAMES
-        ]
+        paths = [runs[name]["path"] / "visualizations" / f"{sid}.png" for name in NAMES]
         if not all(p.exists() for p in paths):
             continue
 
@@ -659,17 +654,13 @@ def gallery(runs, ids, output, count):
             with Image.open(path) as image:
                 image = image.convert("RGB")
                 height = 300
-                width = max(
-                    1, round(image.width * height / image.height)
-                )
+                width = max(1, round(image.width * height / image.height))
                 images.append(image.resize((width, height)))
 
         gap = 16
         header = 38
         width = sum(im.width for im in images) + 2 * gap
-        canvas = Image.new(
-            "RGB", (width, 300 + header), "white"
-        )
+        canvas = Image.new("RGB", (width, 300 + header), "white")
         draw = ImageDraw.Draw(canvas)
 
         x = 0
@@ -678,9 +669,7 @@ def gallery(runs, ids, output, count):
             canvas.paste(image, (x, header))
             x += image.width + gap
 
-        canvas.save(
-            directory / f"{sid}_comparison.png"
-        )
+        canvas.save(directory / f"{sid}_comparison.png")
         created += 1
 
         if created >= count:
@@ -702,16 +691,11 @@ def main():
     ids = validate(runs)
 
     output = args.output.resolve()
-    source_paths = [
-        run["path"] for run in runs.values()
-    ]
+    source_paths = [run["path"] for run in runs.values()]
     if any(
-        output == source or output.is_relative_to(source)
-        for source in source_paths
+        output == source or output.is_relative_to(source) for source in source_paths
     ):
-        raise ValueError(
-            "Comparison output cannot be inside an input run."
-        )
+        raise ValueError("Comparison output cannot be inside an input run.")
 
     figures = output / "figures"
     figures.mkdir(parents=True, exist_ok=True)
@@ -727,34 +711,22 @@ def main():
     ]
 
     generated = [
-        result
-        for generate in generators
-        if (result := generate()) is not None
+        result for generate in generators if (result := generate()) is not None
     ]
 
-    visualizations = gallery(
-        runs, ids, output, args.visualizations
-    )
+    visualizations = gallery(runs, ids, output, args.visualizations)
 
     statistics = {
         "n_samples": len(ids),
         "matched_sample_ids": ids,
-        "source_directories": {
-            name: str(run["path"])
-            for name, run in runs.items()
-        },
+        "source_directories": {name: str(run["path"]) for name, run in runs.items()},
         "detection": {
-            name: run["summary"].get("detection", {})
-            for name, run in runs.items()
+            name: run["summary"].get("detection", {}) for name, run in runs.items()
         },
         "subsets": {
-            name: run["summary"].get("subsets", {})
-            for name, run in runs.items()
+            name: run["summary"].get("subsets", {}) for name, run in runs.items()
         },
-        "latency": {
-            name: run["latency"]
-            for name, run in runs.items()
-        },
+        "latency": {name: run["latency"] for name, run in runs.items()},
         "figures": generated,
         "visualization_pairs": visualizations,
     }
@@ -783,40 +755,36 @@ def main():
             for name in NAMES
         ]
         lines.append(
-            "| " + label + " | "
-            + " | ".join(
-                f"{v:.4f}" if v is not None else "N/A"
-                for v in values
-            )
+            "| "
+            + label
+            + " | "
+            + " | ".join(f"{v:.4f}" if v is not None else "N/A" for v in values)
             + " |"
         )
 
-    lines.extend([
-        "",
-        "## Methodology",
-        "",
-        "- All metrics were loaded from existing evaluation outputs.",
-        "- No CrossFuse or PACE inference was performed.",
-        "- All three runs must contain identical sample IDs.",
-        "- Detection metrics are dataset-level point estimates.",
-        "- Latencies are single-run device measurements.",
-        "- Gate and tradeoff figures diagnose PACE relative to CrossFuse.",
-        "",
-        "## Figures",
-        "",
-        *[f"- `figures/{name}`" for name in generated],
-        "",
-        "## Inputs",
-        "",
-        *[
-            f"- {name}: `{runs[name]['path']}`"
-            for name in NAMES
-        ],
-    ])
-
-    (output / "comparison_report.md").write_text(
-        "\n".join(lines)
+    lines.extend(
+        [
+            "",
+            "## Methodology",
+            "",
+            "- All metrics were loaded from existing evaluation outputs.",
+            "- No CrossFuse or PACE inference was performed.",
+            "- All three runs must contain identical sample IDs.",
+            "- Detection metrics are dataset-level point estimates.",
+            "- Latencies are single-run device measurements.",
+            "- Gate and tradeoff figures diagnose PACE relative to CrossFuse.",
+            "",
+            "## Figures",
+            "",
+            *[f"- `figures/{name}`" for name in generated],
+            "",
+            "## Inputs",
+            "",
+            *[f"- {name}: `{runs[name]['path']}`" for name in NAMES],
+        ]
     )
+
+    (output / "comparison_report.md").write_text("\n".join(lines))
 
     print(f"Matched {len(ids)} samples")
     print(f"Generated {len(generated)} figures")

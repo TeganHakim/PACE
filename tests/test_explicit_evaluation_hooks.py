@@ -6,15 +6,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_pace_explicit_hooks():
     s = (ROOT / "pace/evaluate.py").read_text()
-    assert "'--paired-jpg-samples'" in s
-    assert "'--save-fused'" in s
+    assert "--paired-jpg-samples" in s
+    assert "--save-fused" in s
     assert "if args.paired_jpg_samples:" in s
     assert "if args.save_fused:" in s
 
 
 def test_crossfuse_explicit_hooks():
     s = (ROOT / "baseline/CrossFuse/evaluate.py").read_text()
-    assert "'--save-fused'" in s
+    assert "--save-fused" in s
     assert "if a.save_fused:" in s
 
 
