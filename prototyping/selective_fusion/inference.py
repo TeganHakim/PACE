@@ -168,7 +168,7 @@ def load_models(
                 / "prototyping"
                 / "quality_estimator"
                 / "checkpoints"
-                / f"quality_{modality}_256.pt"
+                / f"quality_{modality}_384_original_degradation.pt"
             )
 
             weights, metadata = state(path, device)
@@ -277,7 +277,7 @@ def load_quality_image(path, modality, device):
     )
 
 
-def load_image(path, device):
+def load_image_256(path, device):
     """
     Load an image for local CrossFuse fusion.
 
@@ -294,6 +294,33 @@ def load_image(path, device):
     image = cv2.resize(
         image,
         (256, 256),
+        interpolation=cv2.INTER_AREA,
+    )
+
+    return (
+        torch.from_numpy(image.copy())
+        .to(device)
+        .float()[None, None]
+        / 255.0
+    )
+
+def load_image_384(path, device):
+    """
+    Load an image for quality estimation.
+
+    Returns [1, 1, 384, 384] in [0, 1].
+    """
+    image = cv2.imread(
+        str(path),
+        cv2.IMREAD_GRAYSCALE,
+    )
+
+    if image is None:
+        raise FileNotFoundError(path)
+
+    image = cv2.resize(
+        image,
+        (384, 384),
         interpolation=cv2.INTER_AREA,
     )
 
@@ -373,6 +400,44 @@ def predict_quality_from_deep_features(
         image_01, 
         deep_features
     )
+
+
+
+@torch.inference_mode()
+def predict_quality_after_resize(
+    encoder,
+    estimator,
+    scale,
+    image_original,
+    image_384_deep_features,
+):
+    """
+    Predict spatial quality using:
+      - Original-resolution image for degradation features.
+      - 384x384 image for encoder features.
+
+    Both inputs are [1, 1, H, W] tensors in [0, 1].
+    """
+
+    # Compute degradation features at original resolution.
+    extra = degradation_features(image_original)
+
+    # Pool original degradation features to encoder resolution.
+    extra = F.adaptive_avg_pool2d(
+        extra,
+        image_384_deep_features.shape[-2:],
+    ) * scale
+
+    # Concatenate encoder and degradation features.
+    features = torch.cat(
+        (
+            image_384_deep_features.float(),
+            extra.float(),
+        ),
+        dim=1,
+    )
+
+    return estimator(features)
 
 @torch.inference_mode()
 def predict_quality_from_original(
@@ -673,8 +738,8 @@ def main():
         ) in samples(args.split, args.limit):
 
             # 256x256 fusion inputs.
-            rgb = load_image(rgb_path, device)
-            ir = load_image(ir_path, device)
+            rgb = load_image_256(rgb_path, device)
+            ir = load_image_256(ir_path, device)
 
             # Original-resolution quality inputs.
             rgb_original = None

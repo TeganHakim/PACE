@@ -41,9 +41,10 @@ sys.path.insert(0, str(SELECTIVE_ROOT))
 sys.path.insert(0, str(PACE_ROOT))
 from inference import (
     load_models,
-    load_image,
+    load_image_256, 
+    load_image_384,
     load_quality_image,
-    predict_quality_from_deep_features,
+    predict_quality_after_resize,
     samples,
     choose_device,
 )
@@ -185,7 +186,7 @@ def load_samples(split, maximum):
 
 @torch.inference_mode()
 def prepare_sample(
-    encoders, estimators, scales, gate_model, rgb, ir
+    encoders, estimators, scales, gate_model, rgb_original, ir_original, rgb_fusion, ir_fusion, rgb_qe, ir_qe
 ):
     """
     Match the working validation script's prepare() function.
@@ -193,16 +194,25 @@ def prepare_sample(
     original-resolution inputs. The four encoder feature tensors are
     passed into LocalCrossFuse to avoid re-encoding the images.
     """
-    rgb_shallow, rgb_deep = encoders["rgb"](rgb * 255.0)
-    ir_shallow, ir_deep = encoders["ir"](ir * 255.0)
-    rgb_quality = predict_quality_from_deep_features(
-        rgb_deep, estimators["rgb"], scales["rgb"], rgb
+    # Encode fusion inputs
+    rgb_fusion_shallow, rgb_fusion_deep = encoders["rgb"](rgb_fusion * 255.0)
+    ir_fusion_shallow, ir_fusion_deep = encoders["ir"](ir_fusion * 255.0)
+
+    # Encode quality estimation inputs
+    _, rgb_qe_deep = encoders["rgb"](rgb_qe * 255.0)
+    _, ir_qe_deep = encoders["ir"](ir_qe * 255.0)
+
+    # Predict quality from 384 images
+    rgb_quality = predict_quality_after_resize(
+        encoders["rgb"], estimators["rgb"], scales["rgb"], rgb_original, rgb_qe_deep
     )
-    ir_quality = predict_quality_from_deep_features(
-        ir_deep, estimators["ir"], scales["ir"], ir
+    ir_quality = predict_quality_after_resize(
+        encoders["ir"], estimators["ir"], scales["ir"], ir_original, ir_qe_deep
     )
+    # Gate using those quality outputs
     gate = gate_model(rgb_quality, ir_quality)
-    encoded_features = (rgb_shallow, rgb_deep, ir_shallow, ir_deep)
+    # Encoded features are fusion features, not quality features
+    encoded_features = (rgb_fusion_shallow, rgb_fusion_deep, ir_fusion_shallow, ir_fusion_deep)
     return {
         "rgb_quality": rgb_quality,
         "ir_quality": ir_quality,
@@ -572,8 +582,12 @@ def evaluate_samples(
                 _ir_quality_path,
             ) = sample
             # Fusion-resolution inputs (normally 256x256).
-            rgb = load_image(rgb_path, device)
-            ir = load_image(ir_path, device)
+            rgb_fusion = load_image_256(rgb_path, device)
+            ir_fusion = load_image_256(ir_path, device)
+
+            rgb_qe = load_image_384(rgb_path, device)
+            ir_qe = load_image_384(ir_path, device)
+
             # Original-resolution inputs for quality prediction.
             rgb_original = load_quality_image(
                 rgb_path,
@@ -609,13 +623,17 @@ def evaluate_samples(
                         estimators,
                         scales,
                         gate_model,
-                        rgb,
-                        ir
+                        rgb_original,
+                        ir_original,
+                        rgb_fusion,
+                        ir_fusion,
+                        rgb_qe,
+                        ir_qe
                     )
                     warm_fused, warm_detector_input, _ = run_pace(
                         local_model,
-                        rgb,
-                        ir,
+                        rgb_fusion,
+                        ir_fusion,
                         warm_prepared,
                     )
                     _ = decode(
@@ -635,8 +653,12 @@ def evaluate_samples(
                 estimators,
                 scales,
                 gate_model,
-                rgb,
-                ir
+                rgb_original,
+                ir_original,
+                rgb_fusion,
+                ir_fusion,
+                rgb_qe,
+                ir_qe
             )
             sync(device)
             preparation_end = time.perf_counter()
@@ -645,8 +667,8 @@ def evaluate_samples(
             # ---------------------------------------------
             fused, detector_input, fusion_output = run_pace(
                 local_model,
-                rgb,
-                ir,
+                rgb_fusion,
+                ir_fusion,
                 prepared,
             )
             sync(device)
@@ -697,8 +719,8 @@ def evaluate_samples(
             # The fused tensor is [0,1]; RGB/IR loader tensors are
             # [0,1]. Convert all three to uint8 [0,255] for metrics.
             fused_image = fused_numpy(fused)
-            rgb_array = image_numpy_01(rgb)
-            ir_array = image_numpy_01(ir)
+            rgb_array = image_numpy_01(rgb_fusion)
+            ir_array = image_numpy_01(ir_fusion)
 
             # Color is for visualization only. PACE and YOLO continue
             # to consume the original one-channel grayscale tensors.
