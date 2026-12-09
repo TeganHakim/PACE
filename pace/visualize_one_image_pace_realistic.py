@@ -13,10 +13,6 @@ Run from the repository root:
     python pace/visualize_one_image_pace_realistic.py --sample-id 00315
     python pace/visualize_one_image_pace_realistic.py --sample-index 25
 
-The quality estimators use the 256x256 pipeline and checkpoints:
-    quality_rgb_256.pt
-    quality_ir_256.pt
-
 Outputs:
     pace/visualize_one_image_pace_realistic_degraded_v2/<sample-id>/
 
@@ -73,9 +69,9 @@ from inference import (
     Trans_FuseNet,
     choose_device,
     load_encoder,
-    load_image,
-    predict_quality_from_deep_features,
-    predict_quality_from_original,
+    load_image_256,
+    load_image_384,
+    predict_quality_after_resize,
     load_quality_image,
 )
 from train_conv_trans import CLASS_TO_ID, ID_TO_CLASS, load_targets
@@ -288,7 +284,7 @@ def load_pace_models(device, context_features, batch_size):
 
     for modality in ("rgb", "ir"):
         checkpoint_path = (
-            QUALITY_ROOT / "checkpoints" / "quality_{}.pt".format(modality)
+            QUALITY_ROOT / "checkpoints" / "quality_{}_384_original_degradation.pt".format(modality)
         )
 
         if not checkpoint_path.is_file():
@@ -378,7 +374,7 @@ def load_detector(path, device):
 
 @torch.inference_mode()
 def prepare_sample(
-    encoders, estimators, scales, gate_model, rgb, ir, rgb_original, ir_original
+    encoders, estimators, scales, gate_model, rgb_original, ir_original, rgb_fusion, ir_fusion, rgb_qe, ir_qe
 ):
     """
     Both quality estimators were trained on 256x256 images.
@@ -402,14 +398,22 @@ def prepare_sample(
     # )
 
     # gate = gate_model(rgb_quality, ir_quality)
-    rgb_shallow, rgb_deep = encoders["rgb"](rgb * 255.0)
-    ir_shallow, ir_deep = encoders["ir"](ir * 255.0)
-    rgb_quality = predict_quality_from_original(
-        encoders["rgb"], estimators["rgb"], scales["rgb"], rgb_original
+    # Encode fusion inputs
+    rgb_fusion_shallow, rgb_fusion_deep = encoders["rgb"](rgb_fusion * 255.0)
+    ir_fusion_shallow, ir_fusion_deep = encoders["ir"](ir_fusion * 255.0)
+
+    # Encode quality estimation inputs
+    _, rgb_qe_deep = encoders["rgb"](rgb_qe * 255.0)
+    _, ir_qe_deep = encoders["ir"](ir_qe * 255.0)
+
+    # Predict quality from 384 images
+    rgb_quality = predict_quality_after_resize(
+        encoders["rgb"], estimators["rgb"], scales["rgb"], rgb_original, rgb_qe_deep
     )
-    ir_quality = predict_quality_from_original(
-        encoders["ir"], estimators["ir"], scales["ir"], ir_original
+    ir_quality = predict_quality_after_resize(
+        encoders["ir"], estimators["ir"], scales["ir"], ir_original, ir_qe_deep
     )
+    # Gate using those quality outputs
     gate = gate_model(rgb_quality, ir_quality)
 
     expected_shape = (1, 1, 8, 8)
@@ -432,10 +436,10 @@ def prepare_sample(
         "ir_quality": ir_quality,
         "gate": gate,
         "encoded_features": (
-            rgb_shallow,
-            rgb_deep,
-            ir_shallow,
-            ir_deep,
+            rgb_fusion_shallow,
+            rgb_fusion_deep,
+            ir_fusion_shallow,
+            ir_fusion_deep,
         ),
     }
 
@@ -932,7 +936,14 @@ def main():
     )
     detector = load_detector(args.detector_weights, device)
 
-    # Both modalities are loaded as grayscale 256x256 tensors in [0,1].
+    # Fusion-resolution inputs (normally 256x256).
+    rgb_fusion = load_image_256(rgb_path, device)
+    ir_fusion = load_image_256(ir_path, device)
+
+    rgb_qe = load_image_384(rgb_path, device)
+    ir_qe = load_image_384(ir_path, device)
+
+    # Original-resolution inputs for quality prediction.
     rgb_original = load_quality_image(
         rgb_path,
         "rgb",
@@ -943,15 +954,6 @@ def main():
         "ir",
         device,
     )
-    rgb = load_image(rgb_path, device)
-    ir = load_image(ir_path, device)
-
-    if tuple(rgb.shape) != tuple(ir.shape):
-        raise ValueError(
-            "RGB and IR tensor shapes differ: {} vs {}".format(
-                tuple(rgb.shape), tuple(ir.shape)
-            )
-        )
 
     targets = load_targets(
         str(ir_path),
@@ -962,26 +964,35 @@ def main():
 
     with torch.inference_mode():
         prepared = prepare_sample(
-            encoders, estimators, scales, gate_model, rgb, ir, rgb_original, ir_original
+            encoders,
+            estimators,
+            scales,
+            gate_model,
+            rgb_original,
+            ir_original,
+            rgb_fusion,
+            ir_fusion,
+            rgb_qe,
+            ir_qe
         )
 
         fused = run_pace(
             local_model,
-            rgb,
-            ir,
+            rgb_fusion,
+            ir_fusion,
             prepared,
         )
 
         # Same detector for RGB-only, IR-only, and PACE.
         rgb_prediction = detect(
             detector,
-            rgb.float(),
+            rgb_fusion.float(),
             args.nms_confidence,
             args.nms_iou,
         )
         ir_prediction = detect(
             detector,
-            ir.float(),
+            ir_fusion.float(),
             args.nms_confidence,
             args.nms_iou,
         )
@@ -994,9 +1005,9 @@ def main():
 
     # Keep the model/detector inputs grayscale, but retain the visible
     # RGB chrominance for color visualization of the fused result.
-    ir_image = tensor_image(ir)
+    ir_image = tensor_image(ir_fusion)
     fused_image = tensor_image(fused)
-    rgb_image = load_rgb_display(rgb_path, width=rgb.shape[-1], height=rgb.shape[-2])
+    rgb_image = load_rgb_display(rgb_path, width=rgb_fusion.shape[-1], height=rgb_fusion.shape[-2])
     fused_color_image = restore_rgb_chroma(rgb_image, fused_image)
     rgb_quality = tensor_map(prepared["rgb_quality"], "RGB quality")
     ir_quality = tensor_map(prepared["ir_quality"], "IR quality")

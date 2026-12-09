@@ -3,7 +3,7 @@
 Held-out, end-to-end PACE selective-fusion and YOLO11n evaluation.
 
 Run from the PACE repository root:
-    python pace/evaluate_resize_only.py --split test --max-samples 100 --device auto
+    python pace/evaluate.py --split test --max-samples 100 --device auto
 
 Use --max-samples 0 for the complete test split.
 
@@ -27,6 +27,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+import torch.nn.functional as F
 from ultralytics.nn.tasks import DetectionModel
 from ultralytics.utils.nms import non_max_suppression
 
@@ -94,6 +95,8 @@ def arguments():
         type=Path,
         default=CROSSFUSE_ROOT / "models" / "transfuse" / "fusetrans_epoch_28.model",
     )
+    parser.add_argument("--paired-jpg-samples", action="store_true")
+    parser.add_argument("--save-fused", action="store_true")
     return parser.parse_args()
 
 
@@ -182,18 +185,13 @@ def load_samples(split, maximum):
 
 @torch.inference_mode()
 def prepare_sample(
-    encoders, estimators, scales, gate_model, rgb, ir, rgb_original, ir_original
+    encoders, estimators, scales, gate_model, rgb, ir
 ):
     """
-
     Match the working validation script's prepare() function.
-
     Fusion inputs are resized to 256x256. Quality is predicted from
-
     original-resolution inputs. The four encoder feature tensors are
-
     passed into LocalCrossFuse to avoid re-encoding the images.
-
     """
     rgb_shallow, rgb_deep = encoders["rgb"](rgb * 255.0)
     ir_shallow, ir_deep = encoders["ir"](ir * 255.0)
@@ -297,6 +295,41 @@ def fused_numpy(tensor):
     return image_numpy_01(tensor)
 
 
+def load_rgb_display(path, image_size):
+    """
+    Load the original visible image in color for visualization only.
+
+    The model still receives the grayscale tensor returned by load_image().
+    The returned array is BGR because OpenCV drawing/saving uses BGR.
+    """
+    image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if image is None:
+        raise FileNotFoundError("Could not read RGB display image: {}".format(path))
+    return cv2.resize(image, (image_size, image_size), interpolation=cv2.INTER_AREA)
+
+
+def restore_rgb_chroma(rgb_bgr, fused_luminance):
+    """
+    Combine PACE fused grayscale luminance with original RGB chrominance.
+
+    This is a visualization step only. It does not change the grayscale
+    fusion tensor or the input passed to YOLO.
+    """
+    if rgb_bgr.ndim != 3 or rgb_bgr.shape[2] != 3:
+        raise ValueError("Expected a three-channel BGR image for color restoration.")
+    if fused_luminance.ndim != 2:
+        raise ValueError("Expected a two-dimensional fused luminance image.")
+    if rgb_bgr.shape[:2] != fused_luminance.shape:
+        raise ValueError(
+            "RGB/fused dimensions differ: {} vs {}".format(
+                rgb_bgr.shape[:2], fused_luminance.shape
+            )
+        )
+    ycrcb = cv2.cvtColor(rgb_bgr, cv2.COLOR_BGR2YCrCb)
+    ycrcb[:, :, 0] = fused_luminance
+    return cv2.cvtColor(ycrcb, cv2.COLOR_YCrCb2BGR)
+
+
 def entropy(image):
     histogram = np.bincount(image.ravel(), minlength=256).astype(np.float64)
     probabilities = histogram[histogram > 0] / histogram.sum()
@@ -364,10 +397,10 @@ def prediction_records(prediction):
 
 
 def draw_panel(rgb, ir, fused, predictions, targets, confidence, gate=None):
-    height, width = fused.shape
-    left = cv2.cvtColor(rgb, cv2.COLOR_GRAY2BGR)
-    middle = cv2.cvtColor(ir, cv2.COLOR_GRAY2BGR)
-    right = cv2.cvtColor(fused, cv2.COLOR_GRAY2BGR)
+    height, width = fused.shape[:2]
+    left = cv2.cvtColor(rgb, cv2.COLOR_GRAY2BGR) if rgb.ndim == 2 else rgb.copy()
+    middle = cv2.cvtColor(ir, cv2.COLOR_GRAY2BGR) if ir.ndim == 2 else ir.copy()
+    right = cv2.cvtColor(fused, cv2.COLOR_GRAY2BGR) if fused.ndim == 2 else fused.copy()
     for class_id, cx, cy, box_width, box_height in targets:
         x1 = int((cx - box_width / 2) * width)
         y1 = int((cy - box_height / 2) * height)
@@ -577,9 +610,7 @@ def evaluate_samples(
                         scales,
                         gate_model,
                         rgb,
-                        ir,
-                        rgb_original,
-                        ir_original,
+                        ir
                     )
                     warm_fused, warm_detector_input, _ = run_pace(
                         local_model,
@@ -605,9 +636,7 @@ def evaluate_samples(
                 scales,
                 gate_model,
                 rgb,
-                ir,
-                rgb_original,
-                ir_original,
+                ir
             )
             sync(device)
             preparation_end = time.perf_counter()
@@ -670,6 +699,12 @@ def evaluate_samples(
             fused_image = fused_numpy(fused)
             rgb_array = image_numpy_01(rgb)
             ir_array = image_numpy_01(ir)
+
+            # Color is for visualization only. PACE and YOLO continue
+            # to consume the original one-channel grayscale tensors.
+            rgb_color = load_rgb_display(rgb_path, args.image_size)
+            fused_color_image = restore_rgb_chroma(rgb_color, fused_image)
+
             if args.no_fusion_metrics:
                 fusion_report = {}
             else:
@@ -715,6 +750,18 @@ def evaluate_samples(
                 **fusion_report,
                 **({} if args.no_latency else duration),
             }
+            if args.save_fused:
+                fused_dir = visualization_dir.parent / "fused"
+                fused_dir.mkdir(parents=True, exist_ok=True)
+                if not cv2.imwrite(str(fused_dir / f"{sample_id}.png"), fused_image):
+                    raise IOError(f"Failed to save PACE fused image {sample_id}")
+                if not cv2.imwrite(
+                    str(fused_dir / f"{sample_id}_color.png"),
+                    fused_color_image,
+                ):
+                    raise IOError(
+                        f"Failed to save color-restored PACE image {sample_id}"
+                    )
             rows.append(row)
             predictions_json.append(
                 {
@@ -743,9 +790,9 @@ def evaluate_samples(
             # ---------------------------------------------
             if index < args.visualizations:
                 panel = draw_panel(
-                    rgb_array,
+                    rgb_color,
                     ir_array,
-                    fused_image,
+                    fused_color_image,
                     pred,
                     targets,
                     args.confidence,
@@ -755,11 +802,14 @@ def evaluate_samples(
                     str(visualization_dir / "{}.png".format(sample_id)),
                     panel,
                 )
-                # Save the fused image on its own as well. This
-                # makes it easy to distinguish a fusion problem
-                # from a panel/overlay problem.
+                # Save both forms: grayscale is the actual model output;
+                # color-restored is for human-readable visualization.
                 cv2.imwrite(
                     str(visualization_dir / "{}_fused.png".format(sample_id)),
+                    fused_color_image,
+                )
+                cv2.imwrite(
+                    str(visualization_dir / "{}_fused_grayscale.png".format(sample_id)),
                     fused_image,
                 )
             if index == 0 or (index + 1) % 10 == 0:
@@ -978,7 +1028,14 @@ def build_report(
             "note": (
                 "Latency includes device synchronization and "
                 "Python overhead; evaluation batch size is 1. "
-                "Fused output is not divided by 255 before detection."
+                "Fused output is not divided by 255 before detection. "
+                "PACE fusion and YOLO detection remain grayscale; "
+                "color visualizations restore original RGB chrominance "
+                "around the PACE fused luminance."
+            ),
+            "visualization_color": (
+                "Original RGB chrominance + PACE fused grayscale luminance; "
+                "visualization only, not three-channel learned fusion."
             ),
         },
         "detection": {
@@ -1044,7 +1101,19 @@ def main():
     visualization_dir = output_dir / "visualizations"
     if args.visualizations:
         visualization_dir.mkdir(parents=True, exist_ok=True)
-    sample_list = load_samples(args.split, args.max_samples)
+    if args.paired_jpg_samples:
+        sample_list = []
+        root = args.dataset_root / args.split
+        for ir_path in sorted((root / "ir").glob("*.jpg")):
+            rgb_path = root / "rgb" / ir_path.name
+            if rgb_path.is_file():
+                sample_list.append((ir_path.stem, rgb_path, ir_path, None, None))
+                if args.max_samples and len(sample_list) >= args.max_samples:
+                    break
+        if not sample_list:
+            raise RuntimeError("No RGB/IR JPG pairs in " + str(root))
+    else:
+        sample_list = load_samples(args.split, args.max_samples)
     metadata = read_metadata(args.dataset_root / "metadata.csv")
     print(
         f"Device: {device}; split: {args.split}; samples: {len(sample_list)}; output: {output_dir}"

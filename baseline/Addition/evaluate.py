@@ -32,15 +32,25 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CROSSFUSE = ROOT / "baseline" / "CrossFuse"
 
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(CROSSFUSE))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from baseline.Addition.fuse_OLD import sample_paths, read_gray, fuse_arrays
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from baseline.Addition.fuse import (
+    sample_paths,
+    read_gray,
+    fuse_arrays,
+)
+
+if str(CROSSFUSE) not in sys.path:
+    sys.path.insert(0, str(CROSSFUSE))
 
 # Reuse the existing CrossFuse evaluation utilities and metric definitions.
 spec = importlib.util.spec_from_file_location(
     "crossfuse_evaluation_shared",
-    CROSSFUSE / "evaluate_color.py",
+    CROSSFUSE / "evaluate.py",
 )
 shared = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shared)
