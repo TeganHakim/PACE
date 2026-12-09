@@ -10,12 +10,12 @@ SCRIPTS={
     "reliability_gate":ROOT/"prototyping/reliability_gate/train.py",
 }
 CHECKPOINTS={
-    "quality_rgb":ROOT/"prototyping/quality_estimator/checkpoints/quality_rgb.pt",
-    "quality_ir":ROOT/"prototyping/quality_estimator/checkpoints/quality_ir.pt",
+    "quality_rgb":ROOT/"prototyping/quality_estimator/checkpoints/quality_rgb_384_original_degradation.pt",
+    "quality_ir":ROOT/"prototyping/quality_estimator/checkpoints/quality_ir_384_original_degradation.pt",
     "reliability_gate":ROOT/"prototyping/reliability_gate/checkpoints/reliability_gate_best.pt",
 }
 REQUIRED={
-    "quality_estimator":{"model_state_dict","modality","in_channels","epoch","val_mse","val_mae","val_degraded_mae","loss_weight_strength","degraded_sample_fraction","extra_feature_scale","learning_rate"},
+    "quality_estimator":{"model_state_dict","modality","in_channels","epoch","val_score","val_mse","val_mae","val_clean_mae","val_slightly_degraded_mae","val_degraded_mae","val_severe_mae","loss_weight_strength","smooth_l1_weight","extra_feature_scale","learning_rate"},
     "reliability_gate":{"model_state_dict","hidden_dim","epoch","val_bce","val_accuracy","positive_fraction","training_method","fused_image_scorer","seed"},
 }
 def save_dict_keys(tree):
