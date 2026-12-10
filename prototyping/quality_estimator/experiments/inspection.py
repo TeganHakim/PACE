@@ -11,6 +11,8 @@ notes:
 - ground truth is fine!
 - becuase of the imbalance of data, we need to pay more attention to the degraded patches when computing the loss
     - one way to do this is via weighted MSE
+
+Documentation note: Exploratory investigation of estimator behavior; retain the observations as research history rather than treating this script as a final training entry point.
 """
 from pathlib import Path
 import random

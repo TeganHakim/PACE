@@ -10,6 +10,8 @@ Use --num-images 0 for the complete test split.
 Legacy compare-only invocation remains supported:
   python evaluation/compare.py BASELINE_RUN PACE_RUN [--output DIR]
 
+
+Documentation note: Comparison workflow: evaluate the two systems under matched inputs, aggregate detection and performance measurements, and save reproducible summaries.
 """
 
 from __future__ import annotations

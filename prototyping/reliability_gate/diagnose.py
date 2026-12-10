@@ -1,5 +1,7 @@
 
-"""Diagnose PACE reliability-gate labels, predictions, and loss weighting."""
+"""Diagnose PACE reliability-gate labels, predictions, and loss weighting.
+Documentation note: Diagnostic workflow: inspect label distributions, compare predicted scores against targets, and examine loss-weighting behavior before changing training.
+"""
 
 import argparse
 import sys

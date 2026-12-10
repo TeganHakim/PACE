@@ -1,3 +1,9 @@
+"""Diagnostic overfitting experiment for degradation-aware quality features.
+
+This exploratory script tests whether a small sample can be fit using
+handcrafted degradation cues. It is retained as evidence of estimator
+troubleshooting, not as the production training entry point.
+"""
 
 from pathlib import Path
 import random

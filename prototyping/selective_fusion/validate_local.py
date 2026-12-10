@@ -10,6 +10,8 @@ python prototyping/selective_fusion/validate_local.py \
 python prototyping/selective_fusion/validate_local.py \
     --device cpu --sample-index 25 \
     --gate-mode file --gate-npy path/to/gate.npy
+
+Documentation note: Validation workflow: compare locally fused outputs with the reference pipeline and inspect both numeric and visual differences.
 """
 
 import argparse

@@ -1,3 +1,11 @@
+"""Download and place the VisDrone-DroneVehicle dataset in the repository.
+
+Usage: python download_dataset.py
+Requires kagglehub and access to the Kaggle dataset. Existing destination
+paths are not overwritten; the temporary download directory is removed after
+successful relocation.
+"""
+
 import kagglehub
 from pathlib import Path
 import shutil

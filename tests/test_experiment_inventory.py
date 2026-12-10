@@ -1,3 +1,8 @@
+"""Regression checks for the research experiment inventory utility.
+
+These tests inspect repository metadata without rerunning experiments.
+"""
+
 import importlib.util
 import json
 from pathlib import Path

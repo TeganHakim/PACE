@@ -22,6 +22,8 @@ Metrics include detection (fixed-threshold, class-aware image-level matching),
 sharpness/detail, source-edge preservation, patch-seam artifacts, similarity
 to each clean modality, mutual information, Q_AB/F, and degradation transfer.
 All image metrics use saved fused PNGs aligned to 256x256.
+
+Documentation note: Post-hoc workflow: load existing evaluation artifacts, compute diagnostic comparisons, and emit plots and summaries; no model inference is performed.
 """
 
 from __future__ import annotations

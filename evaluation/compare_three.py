@@ -10,6 +10,8 @@ Use --num-images 0 for the complete test split.
 Legacy compare-only invocation remains supported:
   python evaluation/compare.py BASELINE_RUN PACE_RUN [--output DIR]
 
+
+Documentation note: Comparison workflow: run the PACE, CrossFuse, and Addition pipelines under common conditions and summarize differences without changing model behavior.
 """
 
 import argparse
