@@ -1,4 +1,4 @@
-"""Phase 4 final compatibility tests: no training is performed."""
+"""Training/checkpoint compatibility checks; no training is performed."""
 import ast
 import subprocess
 import sys
