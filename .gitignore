@@ -232,7 +232,7 @@ prototyping/quality_estimator/features/
 prototyping/quality_estimator/features.zip
 
 # macOS metadata
-.DS_Storepace/evaluation/
+.DS_Store
 
 # evaluation results too big to be stored in git
 pace/evaluation/
@@ -251,5 +251,3 @@ realistic_degraded_test_processed_dataset.zip
 *.bak
 *.zip
 
-# macOS Finder metadata
-.DS_Store
