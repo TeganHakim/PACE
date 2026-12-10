@@ -6,6 +6,8 @@ Quality estimation uses original-resolution images, matching
 the quality estimator's training and visualization pipeline.
 
 Selective fusion continues to use 256x256 images.
+
+Documentation note: Historical inference variant preserved for reproducibility; compare its preprocessing and routing choices with inference.py before interpreting results.
 """
 
 import argparse

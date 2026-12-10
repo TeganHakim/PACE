@@ -25,7 +25,9 @@ class DroneVehicleDataset(Dataset):
                 ...
             test/
                 ...
-    """
+    
+Documentation note: Dataset contract: RGB and infrared files are paired by sample identity; preprocessing and patch-quality labels must remain aligned across modalities.
+"""
 
     def __init__(self, root, split="train"):
         self.root = Path(root) / split

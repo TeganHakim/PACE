@@ -1,4 +1,9 @@
+"""Experimental ResNet-18-based patch quality estimator.
 
+Adapts the pretrained first convolution to encoder feature channels and
+predicts an 8x8 quality map. Retained as a research alternative to the
+main estimator in model.py; loading pretrained weights may download assets.
+"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

@@ -1,3 +1,10 @@
+"""Run the CrossFuse baseline evaluator with saved fused-image outputs.
+
+Usage: python evaluation/crossfuse_e2e.py [baseline evaluator options]
+Forwards command-line arguments to the existing CrossFuse evaluator and
+requests fused images for downstream comparison.
+"""
+
 from __future__ import annotations
 import runpy
 import sys

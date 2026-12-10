@@ -1,3 +1,9 @@
+"""Evaluate candidate reliability-gate decision thresholds.
+
+Usage: python prototyping/reliability_gate/evaluate_thresholds.py --help
+Loads saved gate predictions or model artifacts according to the CLI options
+and reports threshold-dependent classification metrics; no training occurs.
+"""
 
 import argparse
 from pathlib import Path

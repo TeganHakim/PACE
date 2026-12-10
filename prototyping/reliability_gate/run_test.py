@@ -1,3 +1,10 @@
+"""Small manual smoke test of the reliability-gate forward pass.
+
+Usage: from prototyping/reliability_gate, run python run_test.py.
+Uses synthetic inputs to inspect gate behavior; this is an exploratory
+script, not a replacement for the automated tests in tests/.
+"""
+
 import torch
 
 from reliability_gate import ReliabilityGate

@@ -6,6 +6,8 @@ Quality estimation uses original-resolution images, matching
 the quality estimator's training and visualization pipeline.
 
 Selective fusion continues to use 256x256 images.
+
+Documentation note: Inference stages: load the trained components, extract modality features and quality estimates, select reliable regions, perform local fusion, and write outputs.
 """
 
 import argparse

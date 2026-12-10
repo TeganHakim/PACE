@@ -1,3 +1,9 @@
+"""Validate gated local fusion against reference outputs.
+
+Usage: python prototyping/selective_fusion/validate_gated_local.py --help
+Exploratory validation and visualization of the local fusion path with
+reliability gating; see the argument parser for dataset/model options.
+"""
 
 import argparse
 import sys

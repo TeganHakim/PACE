@@ -1,4 +1,10 @@
+"""Extract deterministic image-degradation cues for quality estimation.
 
+The four output channels describe local gradient magnitude, Laplacian
+response, local variance, and residual from local averaging. This module
+contains fixed filters, not learned parameters; see degradation_features()
+for tensor shapes and expected input range.
+"""
 import torch
 import torch.nn.functional as F
 

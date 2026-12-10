@@ -1,3 +1,8 @@
+"""Check that evaluation entry points expose expected integration hooks.
+
+Static checks only; no model inference or Jetson execution is required.
+"""
+
 from pathlib import Path
 import ast
 

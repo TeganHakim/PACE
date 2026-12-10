@@ -1,3 +1,10 @@
+"""Run the PACE end-to-end evaluator with comparison-friendly outputs.
+
+Usage: python evaluation/pace_e2e.py [pace/evaluate.py options]
+Forwards command-line arguments and adds paired-JPG and fused-image output
+flags. Executes the original evaluator rather than reimplementing inference.
+"""
+
 from __future__ import annotations
 import runpy
 import sys

@@ -1,4 +1,6 @@
-"""Preserve the seven original PACE/CrossFuse figures and add 3-way comparisons."""
+"""Preserve the seven original PACE/CrossFuse figures and add 3-way comparisons.
+Documentation note: Visualization workflow: read previously generated metrics, align comparable systems and conditions, and render comparison figures.
+"""
 
 from __future__ import annotations
 import argparse
