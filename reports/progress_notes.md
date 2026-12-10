@@ -1,3 +1,9 @@
+# Historical Research Notes
+
+These are early brainstorming notes from the PACE development process. They describe proposed experiments and training steps, **not** the final implemented pipeline. They are retained to document how the approach evolved; see the [root README](../README.md) for the final workflow.
+
+---
+
 # Progress Notes
 A document to centralize design decisions, to-do's, and relevant notes we come up with through the research process. 
 

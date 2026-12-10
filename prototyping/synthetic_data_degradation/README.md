@@ -105,7 +105,7 @@ Approximately **50% of training examples remain free of synthetic degradation**,
 
 All examples receive quality labels regardless of whether synthetic degradation is applied.
 
-The original train/validation/test organization should ultimately be preserved to avoid leakage between related DroneVehicle frames.
+The generation script uses the configured train/validation/test splits.
 
 ---
 
@@ -493,37 +493,15 @@ The actual 8×8 quality maps are stored as `.npy` files rather than embedded dir
 
 ## Dataset Generation
 
-The current build script can initially be run on a small number of samples for validation.
+Run the dataset builder from the PACE repository root after obtaining the original DroneVehicle dataset.
 
 From the PACE repository root:
 
 ```bash
-python prototyping/quality_estimator/synthetic_data_degradation/build_dataset.py
+python prototyping/synthetic_data_degradation/build_dataset.py
 ```
 
-During development:
-
-```python
-MAX_SAMPLES = 10
-```
-
-can be used to restrict generation to a small test set.
-
-Once the pipeline has been fully validated, this can be changed to:
-
-```python
-MAX_SAMPLES = None
-```
-
-for full dataset generation.
-
-If regenerating the dataset after changing the generation logic, remove the old generated output first:
-
-```bash
-rm -rf processed_dataset
-```
-
-and rerun the build script.
+The script uses configuration constants near the top of `build_dataset.py`, including a fixed random seed (`42`) and degradation probability (`0.50`). It writes output to `processed_dataset/` and supports checkpointed progress. Do not delete existing processed data unless you intend to regenerate it.
 
 ---
 
@@ -534,19 +512,19 @@ and rerun the build script.
 Run it from the PACE repository root using:
 
 ```bash
-python prototyping/quality_estimator/synthetic_data_degradation/visualize_quality.py <pair_id> <modality>
+python prototyping/synthetic_data_degradation/visualize_quality.py <pair_id> <modality>
 ```
 
 For example:
 
 ```bash
-python prototyping/quality_estimator/synthetic_data_degradation/visualize_quality.py 00004 ir
+python prototyping/synthetic_data_degradation/visualize_quality.py 00004 ir
 ```
 
 or:
 
 ```bash
-python prototyping/quality_estimator/synthetic_data_degradation/visualize_quality.py 00004 rgb
+python prototyping/synthetic_data_degradation/visualize_quality.py 00004 rgb
 ```
 
 The script loads the corresponding files from `processed_dataset/` and displays **three images side-by-side**:
@@ -670,13 +648,7 @@ Annotations:
     no 100-pixel coordinate offset remains
 ```
 
-This validation should be completed before setting:
-
-```python
-MAX_SAMPLES = None
-```
-
-and generating the full dataset.
+Use the visualization utility to inspect samples and verify image/label alignment.
 
 ---
 

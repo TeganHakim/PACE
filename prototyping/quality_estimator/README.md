@@ -1,13 +1,20 @@
-### PACE's Quality & Reliability Estimator
+# Spatial Quality Estimator
 
-The core of PACE's approach to adaptive fusion is driven by a quality & reliability score map
-produced by an estimator model over an IR/RGB input. The estimator model will, for each 8x8 patch
-in the input, compute from the encoded feature vector, a quality score. The input to the model is the 
-feature vector representative of the 8px by 8px patch produced by the baseline CrossFuse encoders, 
-trained on the DroneVehicle dataset. 
+PACE trains separate RGB and IR models to predict an 8 × 8 quality map from each modality. The estimators use frozen CrossFuse encoder features plus four degradation-aware image features (gradient, Laplacian, local variance, and blur residual).
 
-Data Requirements: supervised learning will be used for the estimator models, so for both modalities,
-imagery with patches of poor quality (and labeled as such) are required. To achieve this, synthetic data degradation
-is a necessity as the DroneVehicle dataset contains primarily iamgery with high sensor quality.  
+## Training
 
-Training Procedure: to be completed. 
+From the repository root, with the processed dataset and pretrained encoder checkpoints available:
+
+```bash
+python prototyping/quality_estimator/train.py
+```
+
+For a short local check, the script also accepts `--max-train-samples`, `--max-val-samples`, and `--epochs`. It trains both modalities using weighted MSE and Smooth L1 loss, validates during training, and saves checkpoints under `prototyping/quality_estimator/checkpoints/`.
+
+- `model.py`: main spatial quality estimator.
+- `degradation_features.py`: fixed degradation-aware features.
+- `train.py`: main training workflow.
+- `train_original.py`, `train_256.py`, `train_distilled.py`, and `model_resnet.py`: retained research variants.
+
+See the [root README](../../README.md) for the full PACE pipeline.
