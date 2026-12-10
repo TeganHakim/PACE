@@ -56,13 +56,13 @@ PACE is evaluated against unconditional fusion approaches, including:
 
 ## Repository Structure
 
-The repository is organized around the baseline implementation, PACE components, dataset preparation, experimentation, and documentation.
+The repository is organized into dedicated directories for the PACE implementation, baseline models, experimental development, evaluation, testing, and documentation.
 
 ```text
 PACE/
 ├── baseline/
 │   ├── Addition/
-│   └── CrossFuse/   
+│   └── CrossFuse/
 │
 ├── pace/
 │
@@ -71,18 +71,27 @@ PACE/
 │   ├── quality_estimator/
 │   ├── reliability_gate/
 │   ├── selective_fusion/
-│   ├── synthetic_data_degradation/
+│   └── synthetic_data_degradation/
 │
-├── evaluation/          # Evaluation scripts and saved comparisons
-├── reports/             # Research progress notes
-├── tools/               # Research inventory and audit utilities
-│
+├── evaluation/
+├── reports/
+├── tools/
 ├── tests/
 ├── requirements.txt
 └── README.md
 ```
 
-*This is a high-level overview; additional project files and experimental scripts are omitted.*
+The major directories serve the following purposes:
+
+- **`baseline/`**: Baseline implementations used for comparison, including CrossFuse and image addition.
+- **`pace/`**: Organized interfaces for the complete PACE pipeline, including model components, data processing, training, and evaluation.
+- **`prototyping/`**: Original component implementations, experimental model variations, and alternative training approaches retained to document the development process.
+- **`evaluation/`**: Evaluation scripts, performance metrics, baseline comparisons, and visualization utilities.
+- **`reports/`**: Research progress notes and project documentation.
+- **`tools/`**: Utilities for experiment inventory and research artifact validation.
+- **`tests/`**: Automated unit, integration, compatibility, and regression tests.
+
+The repository preserves experimental implementations alongside the organized PACE pipeline to document the iterative development process and support future experimentation.
 
 ---
 
