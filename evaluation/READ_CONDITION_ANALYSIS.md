@@ -4,7 +4,7 @@
 
 ## 1. Run it
 
-Place `condition_analysis.py` in `PACE/evaluation/`. First run the existing `evaluation/eval_metrics.py` evaluation on the dataset (ideally **hundreds of images**, with `--original-root` so clean references are saved).
+The script is already in `evaluation/`. Use an existing `evaluation/eval_metrics.py` run directory containing saved predictions and fused images (ideally with clean references).
 
 From the **PACE repository root**:
 

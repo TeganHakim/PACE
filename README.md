@@ -73,12 +73,9 @@ PACE/
 │   ├── selective_fusion/
 │   ├── synthetic_data_degradation/
 │
-├── docs/
-│   └── refactor/
-│       ├── ARCHITECTURE.md
-│       ├── WORKFLOWS.md
-│       ├── ENVIRONMENTS.md
-│       └── PHASE8_ACCEPTANCE.md
+├── evaluation/          # Evaluation scripts and saved comparisons
+├── reports/             # Research progress notes
+├── tools/               # Research inventory and audit utilities
 │
 ├── tests/
 ├── requirements.txt
@@ -106,7 +103,7 @@ conda activate pace
 pip install -r requirements.txt
 ```
 
-Note that the `requirements.txt` is aimed at Jetson hardware and may not be compatible with other systems. For hardware-specific installation instructions, particularly PyTorch and CUDA compatibility, see [Environment Guidance](docs/refactor/ENVIRONMENTS.md).
+Note that the `requirements.txt` is aimed at Jetson hardware and may not be compatible with other systems. For Jetson or CUDA systems, install a PyTorch build compatible with the device's CUDA/JetPack environment before installing the remaining dependencies. The pinned requirements include CUDA-specific packages and are not a portable macOS environment.
 
 ---
 
@@ -235,7 +232,7 @@ The PACE training process consists of several stages. The pretrained CrossFuse c
 
 The RGB and IR autoencoders are trained separately using the CrossFuse implementation.
 
-This was performed on an NVIDIA Jetson AGX Thor Developer Kit.
+Training and evaluation used NVIDIA Jetson AGX Thor hardware.
 
 Run the following commands, each with different `type_flag` values in `baseline/CrossFuse/args_auto.py`, to train the RGB and IR autoencoders separately. Make sure to do so inside a tmux session to avoid interruptions during training.
 
@@ -256,7 +253,7 @@ Training uses a weighted mean squared error objective to learn spatial quality p
 
 The resulting RGB and IR quality estimator checkpoints are used by the reliability gate and selective fusion pipeline.
 
-See the quality estimator implementation and [Workflow Documentation](docs/refactor/WORKFLOWS.md) for additional details.
+See [quality estimator training notes](prototyping/quality_estimator/README.md) and `prototyping/quality_estimator/train.py` for the implemented workflow.
 
 ### 3. Train the Reliability Gate
 
@@ -341,24 +338,20 @@ Hardware-specific considerations include:
 
 **Important:** CUDA compatibility and end-to-end inference performance must be validated on the physical target device. A successful software installation alone does not establish successful hardware deployment.
 
-See [Environment Guidance](docs/refactor/ENVIRONMENTS.md) and [Jetson Validation and Full Evaluation Handoff](docs/refactor/PHASE8_ACCEPTANCE.md#84-jetson-partner-handoff).
+See `evaluation/jetson_preflight.py` for a read-only environment check and [evaluation instructions](evaluation/README_EVALUATION.md) for the actual evaluation commands.
 
 ---
 
 ## Reproducibility and Documentation
 
-Additional documentation is available for the architecture, training procedures, evaluation workflows, and hardware setup.
+- [Dataset generation and quality labels](prototyping/synthetic_data_degradation/README.md)
+- [Quality estimator training](prototyping/quality_estimator/README.md)
+- [Evaluation instructions](evaluation/README_EVALUATION.md)
+- [Condition analysis](evaluation/READ_CONDITION_ANALYSIS.md)
 
-- [Architecture and Model Components](docs/refactor/ARCHITECTURE.md)
-- [Data, Training, Evaluation, and Reproducibility](docs/refactor/WORKFLOWS.md)
-- [Mac MPS and Jetson CUDA Environment Guidance](docs/refactor/ENVIRONMENTS.md)
-- [Jetson Validation and Full Evaluation Handoff](docs/refactor/PHASE8_ACCEPTANCE.md#84-jetson-partner-handoff)
-- [Synthetic Dataset Generation Instructions](prototyping/synthetic_data_degradation/README.md)
-
-The refactor preserves pretrained model behavior; Jetson CUDA compatibility requires validation on the physical device.
+Original research implementations are retained in `prototyping/`, with public imports and entry points under `pace/`. Existing evaluation results and comparison reports are retained for reproducibility; they may reflect different experimental configurations.
 
 ---
-
 
 ## Running Unit Tests
 

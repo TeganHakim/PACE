@@ -62,7 +62,7 @@ Run all commands from the **PACE repository root**.
 
 ### Small Test — 3 Examples
 
-Use this command first to verify that all pipelines execute successfully and generate the expected outputs.
+Optional smoke test to verify that all pipelines execute and produce expected outputs (requires checkpoints and a compatible device).
 
 ```bash
 python evaluation/eval_metrics.py \
@@ -76,7 +76,7 @@ python evaluation/eval_metrics.py \
 
 ### Full Evaluation — Entire Test Dataset
 
-Run after the small test succeeds.
+For a full rerun, use the following command after the small test succeeds. A rerun is not required to inspect existing results.
 
 ```bash
 python evaluation/eval_metrics.py \
@@ -92,4 +92,4 @@ Setting `--max-samples 0` evaluates all available test pairs.
 
 Both commands run PACE, CrossFuse, and Addition, calculate the evaluation metrics, export CSVs, and generate comparison figures.
 
-**Note:** Full end-to-end evaluation requires the trained model checkpoints and a compatible execution environment, such as the Jetson. The original DroneVehicle images are required for clean-reference robustness metrics.
+**Note:** Full end-to-end evaluation requires trained checkpoints and a compatible execution environment, such as the Jetson. Original DroneVehicle images are required for clean-reference robustness metrics. Existing saved reports under `evaluation/comparisons/` can be inspected without rerunning inference; these include historical experiments with different settings.
