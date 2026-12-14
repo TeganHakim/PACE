@@ -1,0 +1,141 @@
+\documentclass[tikz,border=5pt]{standalone}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+
+\definecolor{navy}{HTML}{253B50}
+\definecolor{teal}{HTML}{467D80}
+\definecolor{pale}{HTML}{E9F0F2}
+\definecolor{sand}{HTML}{F2EDE1}
+\definecolor{accent}{HTML}{C8553D}
+
+% image size: change these two to resize all images
+\newcommand{\imgw}{4.0cm}
+\newcommand{\imgh}{2.9cm}
+
+% quality-map cell size (grid is 4 x 4 cells = 1.2 cm)
+\newcommand{\cell}{.3}
+
+% image (or placeholder if file missing)
+\newcommand{\imgbox}[1]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=\imgw,height=\imgh]{#1}}%
+    {\textcolor{teal!20}{\rule{\imgw}{\imgh}}}}
+
+% 4x4 pseudo-random quality grid centred at (#1,#2), seed #3
+\newcommand{\mapgrid}[3]{%
+  \begin{scope}[shift={({#1-2*\cell},{#2-2*\cell})}]
+    \foreach \r in {0,...,3}{\foreach \c in {0,...,3}{%
+      \pgfmathtruncatemacro{\shade}{mod(37*\r+23*\c+17*#3+13*\r*\c,75)+15}%
+      \fill[teal!\shade!white] (\c*\cell,\r*\cell) rectangle ++(\cell,\cell);}}
+    \draw[navy,thin] (0,0) rectangle (4*\cell,4*\cell);
+  \end{scope}}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily, >=Latex,
+  flow/.style={->,draw=navy,line width=.9pt},
+  line/.style={draw=navy,line width=.9pt},
+  block/.style={draw=navy,line width=.6pt,rounded corners=2pt,fill=pale,
+                minimum height=1.8cm,align=center,inner sep=5pt},
+  photo/.style={draw=navy,line width=.6pt,inner sep=0pt},
+  lbl/.style={font=\sffamily\small,align=center}]
+
+%=====================================================================
+%  TOP ROW: CrossFuse baseline (centre line y = 11.8)
+%=====================================================================
+\node[font=\sffamily\large\bfseries] at (12.0,17.4) {CrossFuse baseline};
+
+\coordinate (merge) at (5.6,11.8);
+
+\foreach \y/\mname/\seed/\lpos in {14.4/RGB/1/north, 9.2/IR/2/south}{
+  \node[photo,label={[lbl]\lpos:{\mname\ input}}] (bin\seed) at (0,\y)
+       {\imgbox{\ifnum\seed=1 images/rgb_input.png\else images/ir_input.png\fi}};
+  \node[block,fill=navy,text=white,minimum width=1.9cm] (benc\seed) at (4.0,\y)
+       {\mname\\encoder};
+  \draw[flow] (bin\seed)--(benc\seed);
+  \draw[line] (benc\seed.east) -| (merge);
+}
+
+\node[block,minimum width=2.0cm,minimum height=2.2cm] (sa) at (7.6,11.8)
+     {Self-\\attention};
+\draw[flow] (merge)--(sa.west);
+
+% dense cross-attention with a small attention grid inside
+\node[block,minimum width=4.0cm,minimum height=2.8cm] (dca) at (12.4,11.8) {};
+\node[align=center] at ([yshift=.5cm]dca.center) {Dense\\cross-attention};
+\foreach \i in {0,1,2}{\foreach \j in {0,1,2}{%
+  \pgfmathtruncatemacro{\sh}{mod(41*\i+27*\j+11*\i*\j,60)+20}%
+  \fill[teal!\sh!white] ({12.4-.39+\i*.26},{11.8-1.2+\j*.26}) rectangle ++(.26,.26);}}
+\draw[navy,thin] ({12.4-.39},{11.8-1.2}) rectangle ++(.78,.78);
+\node[lbl,above=.1cm of dca] {applied uniformly};
+\draw[flow] (sa)--(dca);
+
+\node[block,minimum width=2.0cm,minimum height=2.4cm] (bfus) at (17.1,11.8) {Fusion};
+\node[block,fill=sand,minimum width=2.1cm,minimum height=2.2cm] (bdet) at (20.2,11.8)
+     {Object\\detector\\{\footnotesize YOLOv11n}};
+\node[photo,label={[lbl]south:Vehicle detections}] (bout) at (24.15,11.8)
+     {\imgbox{images/det_output.png}};
+\draw[flow] (dca)--(bfus);
+\draw[flow] (bfus)--(bdet);
+\draw[flow] (bdet)--(bout);
+
+% separator between the two rows
+\draw[gray!50,thin] (-2.2,6.5)--(26.4,6.5);
+
+%=====================================================================
+%  BOTTOM ROW: PACE (centre line y = 0)
+%=====================================================================
+\node[font=\sffamily\large\bfseries] at (12.0,5.4) {PACE};
+
+% ---------- two modality branches ----------
+\foreach \y/\mname/\seed/\lpos in {2.6/RGB/1/north, -2.6/IR/2/south}{
+  \node[photo,label={[lbl]\lpos:{\mname\ input}}] (in\seed) at (0,\y)
+       {\imgbox{\ifnum\seed=1 images/rgb_input.png\else images/ir_input.png\fi}};
+  \node[block,fill=navy,text=white,minimum width=1.9cm] (enc\seed) at (4.0,\y)
+       {\mname\\encoder};
+  \node[block,minimum width=2.3cm] (qe\seed) at (6.75,\y)
+       {Quality\\estimator};
+  \node[minimum width=1.2cm,minimum height=1.2cm,inner sep=0pt,
+        label={[lbl]\lpos:{\mname\\quality map}}] (map\seed) at (9.4,\y) {};
+  \mapgrid{9.4}{\y}{\seed}
+  \draw[flow] (in\seed)--(enc\seed);
+  \draw[flow] (enc\seed)--(qe\seed);
+  \draw[flow] (qe\seed)--(map\seed);
+}
+
+% ---------- reliability gate ----------
+\node[block,minimum height=6.8cm,minimum width=1.8cm] (gate) at (11.6,0)
+     {Reliability\\gate};
+\draw[flow] (map1.east)--(gate.west |- map1.east);
+\draw[flow] (map2.east)--(gate.west |- map2.east);
+
+% ---------- patch routing ----------
+\node[minimum width=1.2cm,minimum height=1.2cm,inner sep=0pt] (patch) at (14.0,0) {};
+\mapgrid{14.0}{0}{3}
+\node[block,minimum height=2.4cm,minimum width=2.0cm] (select) at (17.1,0)
+     {Selective\\fusion};
+
+\draw[flow] (gate.east)--(patch.west);
+\draw[flow] ([yshift=.35cm]patch.east)--([yshift=.35cm]select.west)
+     node[midway,above,font=\sffamily\footnotesize]{Fuse};
+\draw[flow,dashed] ([yshift=-.35cm]patch.east)--([yshift=-.35cm]select.west)
+     node[midway,below,font=\sffamily\footnotesize]{Bypass};
+
+\begin{scope}[on background layer]
+  \node[draw=navy,dashed,rounded corners=3pt,fill=pale!45,
+        fit=(patch)(select),inner xsep=.3cm,inner ysep=.6cm] (route) {};
+\end{scope}
+\node[font=\sffamily\bfseries,anchor=north] at ([yshift=-.05cm]route.north)
+     {Patch routing};
+
+% ---------- detector + output ----------
+\node[block,fill=sand,minimum width=2.1cm,minimum height=2.2cm] (det) at (20.2,0)
+     {Object\\detector\\{\footnotesize YOLOv11n}};
+\node[photo,label={[lbl]south:Vehicle detections}] (out) at (24.15,0)
+     {\imgbox{images/det_output.png}};
+
+\draw[flow] (select.east)--(det.west);
+\draw[flow] (det.east)--(out.west);
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,57 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usetikzlibrary{calc}
+
+\definecolor{navy}{HTML}{253B50}
+\definecolor{teal}{HTML}{467D80}
+\definecolor{accent}{HTML}{C8553D}
+
+% panel size and gap (cm)
+\newcommand{\ps}{4.2}
+\newcommand{\gap}{.35}
+
+% zoom region as fractions of the image, measured from the bottom-left:
+% x0, y0, width, height (keep width = height for square images)
+\newcommand{\zx}{.40}
+\newcommand{\zy}{.02}
+\newcommand{\zw}{.34}
+\newcommand{\zh}{.34}
+
+% full image, or a pale placeholder if the file is missing
+\newcommand{\fullimg}[1]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=\ps cm,height=\ps cm]{#1}}%
+    {\textcolor{teal!20}{\rule{\ps cm}{\ps cm}}}}
+
+% zoomed crop of the same image
+\newcommand{\zoomimg}[1]{%
+  \IfFileExists{#1}%
+    {\pgfmathsetmacro{\tr}{1-\zx-\zw}\pgfmathsetmacro{\tt}{1-\zy-\zh}%
+     \adjustbox{trim={\zx\width{} \zy\height{} \tr\width{} \tt\height},clip,
+                width=\ps cm,height=\ps cm}{\includegraphics{#1}}}%
+    {\textcolor{teal!20}{\rule{\ps cm}{\ps cm}}}}
+
+\begin{document}
+\begin{tikzpicture}[font=\normalsize,
+  photo/.style={draw=navy,line width=.6pt,inner sep=0pt},
+  zoom/.style={draw=accent,line width=1pt,inner sep=0pt}]
+
+  \foreach \i/\base/\name in {0/pace/PACE,
+                              1/crossfuse/CrossFuse,
+                              2/addition/{50/50 Addition}}{
+    \edef\file{images/\base_out.png}
+    % top row: full image with the zoom region marked
+    \node[photo] (full\i) at ({\i*(\ps+\gap)},0) {\fullimg{\file}};
+    \draw[accent,line width=1pt]
+      ($(full\i.south west)+({\zx*\ps},{\zy*\ps})$) rectangle
+      ++({\zw*\ps},{\zh*\ps});
+    % bottom row: zoomed crop
+    \node[zoom] (zoom\i) at ({\i*(\ps+\gap)},{-\ps-\gap}) {\zoomimg{\file}};
+    % method name under each column
+    \node[anchor=north,inner sep=6pt] at ({\i*(\ps+\gap)},{-1.5*\ps-\gap})
+      {\name};
+  }
+\end{tikzpicture}
+\end{document}

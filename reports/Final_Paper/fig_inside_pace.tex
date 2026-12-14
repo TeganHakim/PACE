@@ -1,0 +1,152 @@
+\documentclass[tikz,border=5pt]{standalone}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usetikzlibrary{arrows.meta,backgrounds,calc}
+
+\definecolor{navy}{HTML}{253B50}
+\definecolor{teal}{HTML}{467D80}
+\definecolor{pale}{HTML}{E9F0F2}
+
+% square photos (input and output images)
+\newcommand{\sqs}{4.0cm}
+
+% square image, or a pale placeholder if the file is missing
+\newcommand{\sqbox}[1]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=\sqs,height=\sqs]{#1}}%
+    {\textcolor{teal!20}{\rule{\sqs}{\sqs}}}}
+
+%---------------------------------------------------------------------
+% Map data: 8 x 8 patch values as hex colours, row by row (top first),
+% taken from the .npy files (viridis for the quality maps,
+% RdYlBu_r for the gate map).
+%---------------------------------------------------------------------
+\def\cellsRGB{%
+  E5E419,DFE318,ECE51B,F8E621,F8E621,F6E620,EAE51A,E5E419,%
+  B8DE29,BDDF26,D8E219,E2E418,DDE318,DDE318,C8E020,D0E11C,%
+  228D8D,1F998A,228D8D,228D8D,26828E,2C738E,287C8E,1FA187,%
+  23A983,1F978B,1F9A8A,1FA187,1FA188,1F998A,20928C,38B977,%
+  3B518B,3B518B,3E4C8A,3C4F8A,38588C,39558C,3E4C8A,306A8E,%
+  482576,46327E,472D7B,482878,482677,482677,433E85,433E85,%
+  20928C,21908D,21908D,228C8D,218E8D,21A585,2CB17E,2EB37C,%
+  20928C,228B8D,2C718E,218F8D,25AC82,22A785,2E6D8E,287D8E}
+\def\cellsIR{%
+  F8E621,F8E621,F8E621,F8E621,F8E621,F8E621,FBE723,F8E621,%
+  FBE723,FBE723,FBE723,FBE723,F8E621,FBE723,F8E621,FBE723,%
+  F8E621,FBE723,FBE723,FBE723,FBE723,FBE723,FBE723,F8E621,%
+  FBE723,FBE723,FBE723,FBE723,FBE723,F8E621,F8E621,F8E621,%
+  F8E621,FBE723,F8E621,F6E620,F8E621,FBE723,F8E621,F8E621,%
+  F8E621,F8E621,F8E621,F6E620,F8E621,FBE723,F8E621,FBE723,%
+  FBE723,FBE723,FBE723,F6E620,F8E621,F4E61E,F8E621,FBE723,%
+  F8E621,F6E620,F4E61E,F1E51D,EAE51A,F8E621,F8E621,F6E620}
+\def\cellsGATE{%
+  313695,313695,313695,313695,313695,313695,313695,313695,%
+  313695,313695,313695,313695,313695,313695,313695,313695,%
+  313695,313695,313695,313695,313695,313695,313695,313695,%
+  313695,313695,313695,313695,313695,313695,313695,313695,%
+  313695,313695,313695,313695,313695,313695,313695,313695,%
+  313695,313695,313695,313695,313695,313695,313695,313695,%
+  313695,313695,313695,313695,313695,313695,313695,313695,%
+  313695,313695,313695,313695,313695,313695,313695,313695}
+% colour-bar colours, 32 steps from 0 (bottom) to 1 (top)
+\def\cbarVIR{46075A,471365,481D6F,482878,46327E,443B84,404588,3D4E8A,39568C,355F8D,31678E,2E6F8E,2A768E,277E8E,25858E,228D8D,1F948C,1E9C89,20A386,25AB82,2DB27D,38B977,46C06F,56C667,67CC5C,7AD151,8ED645,A2DA37,B8DE29,CDE11D,E2E418,F6E620}
+\def\cbarRDYLBU{34409A,3A54A4,4167AD,4A7AB7,588CC0,679EC9,76AFD2,87BDD9,99CAE1,AAD8E9,BBE1ED,CBE9F2,DCF1F7,E7F6EB,F1FAD9,FBFDC7,FFFAB7,FFF0A8,FEE699,FEDA8A,FECA7C,FDBB6D,FCAA5F,FA9656,F7814C,F46D43,EB5A3A,E24731,D93429,CA2427,BB1526,AB0626}
+
+%---------------------------------------------------------------------
+% \qmap{cx}{cy}{cells}{colourbar}
+% Vector 8 x 8 heat map, grid centred at (cx,cy), 4 x 4 cm, with axes
+% ticks, axis labels and a colour bar (as in the matplotlib originals).
+%---------------------------------------------------------------------
+\newcommand{\qmap}[4]{%
+  \begin{scope}[shift={(#1,#2)}]
+    % patches
+    \foreach \h [count=\i from 0] in #3 {%
+      \definecolor{tmpc}{HTML}{\h}%
+      \pgfmathtruncatemacro{\rr}{floor(\i/8)}%
+      \pgfmathtruncatemacro{\cc}{mod(\i,8)}%
+      \filldraw[fill=tmpc,draw=tmpc,line width=.1pt]
+        ({-2+\cc*.5},{2-(\rr+1)*.5}) rectangle ++(.5,.5);}
+    \draw[black,line width=.5pt] (-2,-2) rectangle (2,2);
+    % ticks and tick labels
+    \foreach \t in {0,...,7}{%
+      \draw[black,line width=.4pt] ({-2-.08},{1.75-\t*.5})--(-2,{1.75-\t*.5});
+      \node[anchor=east,font=\sffamily\scriptsize,inner sep=1.5pt]
+        at (-2.08,{1.75-\t*.5}) {\t};
+      \draw[black,line width=.4pt] ({-1.75+\t*.5},-2)--({-1.75+\t*.5},-2.08);
+      \node[anchor=north,font=\sffamily\scriptsize,inner sep=1.5pt]
+        at ({-1.75+\t*.5},-2.08) {\t};}
+    \node[font=\sffamily\scriptsize,rotate=90] at (-2.75,0) {Patch row};
+    \node[font=\sffamily\scriptsize] at (0,-2.75) {Patch column};
+    % colour bar
+    \foreach \h [count=\i from 0] in #4 {%
+      \definecolor{tmpc}{HTML}{\h}%
+      \filldraw[fill=tmpc,draw=tmpc,line width=.1pt]
+        (2.35,{-2+\i*.125}) rectangle (2.65,{-2+\i*.125+.125});}
+    \draw[black,line width=.5pt] (2.35,-2) rectangle (2.65,2);
+    \foreach \t in {0,0.2,0.4,0.6,0.8,1.0}{%
+      \draw[black,line width=.4pt] (2.65,{-2+\t*4})--(2.73,{-2+\t*4});
+      \node[anchor=west,font=\sffamily\scriptsize,inner sep=1.5pt]
+        at (2.73,{-2+\t*4}) {\t};}
+  \end{scope}}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small, >=Latex,
+  flow/.style={->,draw=navy,line width=.9pt},
+  block/.style={draw=navy,line width=.6pt,rounded corners=2pt,fill=pale,
+                align=center,inner sep=5pt},
+  photo/.style={draw=navy,line width=.6pt,inner sep=0pt},
+  lbl/.style={font=\sffamily\small,align=center,text width=4.6cm},
+  tag/.style={font=\sffamily\footnotesize}]
+
+%---------------------------------------------------------------
+% RGB branch (y = 4.2)
+%---------------------------------------------------------------
+\node[photo,label={[lbl]south:RGB input}] (rgb) at (0,4.2)
+     {\sqbox{images/rgb_input.png}};
+\node[block,fill=navy,text=white,minimum width=2.4cm,minimum height=2.2cm]
+     (qe1) at (4.6,4.2) {RGB\\quality\\estimator};
+\qmap{10.0}{4.2}{\cellsRGB}{\cbarVIR}
+\node[font=\sffamily\small,anchor=south] at (10.0,6.35) {RGB quality map};
+
+%---------------------------------------------------------------
+% IR branch (y = -4.2)
+%---------------------------------------------------------------
+\node[photo,label={[lbl]south:IR input}] (ir) at (0,-4.2)
+     {\sqbox{images/ir_input.png}};
+\node[block,fill=navy,text=white,minimum width=2.4cm,minimum height=2.2cm]
+     (qe2) at (4.6,-4.2) {IR\\quality\\estimator};
+\qmap{10.0}{-4.2}{\cellsIR}{\cbarVIR}
+\node[font=\sffamily\small,anchor=south] at (10.0,-2.05) {IR quality map};
+
+\draw[flow] (rgb.east)--(qe1.west);
+\draw[flow] (ir.east)--(qe2.west);
+\draw[flow] (qe1.east)--(7.0,4.2);
+\draw[flow] (qe2.east)--(7.0,-4.2);
+
+%---------------------------------------------------------------
+% reliability gate
+%---------------------------------------------------------------
+\node[block,minimum width=2.9cm,minimum height=12.0cm,text width=2.6cm]
+     (gate) at (16.2,0)
+     {Reliability\\gate\\[4pt]{
+      $F_i=\mathbf{1}[\sigma(z_i)>\tau]$\\[2pt]$\tau=0.26$}};
+
+\draw[flow] (13.0,4.2)--(gate.west |- 0,4.2)
+     node[midway,above,tag]{$Q_{\mathrm{RGB}}$};
+\draw[flow] (13.0,-4.2)--(gate.west |- 0,-4.2)
+     node[midway,above,tag]{$Q_{\mathrm{IR}}$};
+
+\qmap{21.8}{0}{\cellsGATE}{\cbarRDYLBU}
+\node[font=\sffamily\small,anchor=south] at (21.8,2.15) {Routing map $F$};
+\draw[flow] (gate.east)--(18.8,0);
+
+%---------------------------------------------------------------
+% output
+%---------------------------------------------------------------
+\node[photo,label={[lbl]south:Gated output}] (out) at (29.0,0)
+     {\sqbox{images/pace_out.png}};
+\draw[flow] (25.2,0)--(out.west);
+
+\end{tikzpicture}
+\end{document}

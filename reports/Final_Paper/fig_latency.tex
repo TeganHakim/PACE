@@ -1,0 +1,60 @@
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage{lmodern}
+
+\definecolor{cEnc}{HTML}{8A97A6}
+\definecolor{cFus}{HTML}{4F6788}
+\definecolor{cDet}{HTML}{C3C9D0}
+\definecolor{navy}{HTML}{253B50}
+
+% scale: cm per millisecond (axis 0--80 ms = 10.4 cm wide)
+\newcommand{\msc}{0.13}
+% half bar height and vertical spacing between the two bars
+\newcommand{\hh}{.5}
+\newlength{\lw}\settowidth{\lw}{\normalsize CrossFuse}
+
+% stacked bar: y, encoder ms, fusion ms, detection ms
+\newcommand{\stackbar}[4]{%
+  \pgfmathsetmacro{\xa}{#2*\msc}%
+  \pgfmathsetmacro{\xb}{(#2+#3)*\msc}%
+  \pgfmathsetmacro{\xc}{(#2+#3+#4)*\msc}%
+  \pgfmathtruncatemacro{\ti}{round((#2+#3+#4)*10)}%
+  \pgfmathtruncatemacro{\tw}{floor(\ti/10)}%
+  \pgfmathtruncatemacro{\tf}{mod(\ti,10)}%
+  \fill[cEnc] (0,{#1-\hh}) rectangle (\xa,{#1+\hh});
+  \fill[cFus] (\xa,{#1-\hh}) rectangle (\xb,{#1+\hh});
+  \fill[cDet] (\xb,{#1-\hh}) rectangle (\xc,{#1+\hh});
+  \draw[white,line width=1pt] (\xa,{#1-\hh}) -- (\xa,{#1+\hh});
+  \draw[white,line width=1pt] (\xb,{#1-\hh}) -- (\xb,{#1+\hh});
+  \node[font=\small,text=white] at ({\xa/2},#1) {#2};
+  \node[font=\small,text=white] at ({(\xa+\xb)/2},#1) {#3};
+  \node[font=\small,text=navy] at ({(\xb+\xc)/2},#1) {#4};
+  \node[anchor=west,font=\normalsize\bfseries,inner sep=6pt]
+    at (\xc,#1) {\tw.\tf~ms};}
+
+\begin{document}
+\begin{tikzpicture}[font=\normalsize]
+  % grid and x axis
+  \foreach \t in {0,10,...,80}{
+    \draw[black!10,line width=.5pt] ({\t*\msc},-1.1) -- ({\t*\msc},3.3);
+    \draw[black,line width=.6pt] ({\t*\msc},-1.1) -- ({\t*\msc},-1.2);
+    \node[anchor=north,font=\small,inner sep=3pt] at ({\t*\msc},-1.2) {\t};}
+  \draw[black,line width=.6pt] (0,-1.1) -- (10.4,-1.1);
+  \node[anchor=north,font=\normalsize] at (5.2,-2.0) {Mean stage runtime (ms)};
+
+  % bars (CrossFuse on top, PACE below)
+  \stackbar{2.2}{5.4}{56.7}{7.5}
+  \stackbar{0}{19.4}{6.3}{8.5}
+  \node[anchor=east,font=\normalsize,inner xsep=0pt,xshift=-8bp] at (0,2.2) {CrossFuse};
+  \node[anchor=east,font=\normalsize,inner xsep=0pt,xshift=-8bp] at (0,0) {PACE};
+
+  % legend
+  \begin{scope}[shift={(.4,-3.5)},font=\small]
+    \fill[cEnc] (0,0) rectangle (.4,.4);
+    \node[anchor=west] at (.55,.2) {Encoder / quality / gate};
+    \fill[cFus] (4.6,0) rectangle (5.0,.4);
+    \node[anchor=west] at (5.15,.2) {Fusion};
+    \fill[cDet] (6.9,0) rectangle (7.3,.4);
+    \node[anchor=west] at (7.45,.2) {Detection + NMS};
+  \end{scope}
+\end{tikzpicture}
+\end{document}

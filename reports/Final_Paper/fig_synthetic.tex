@@ -1,0 +1,115 @@
+\documentclass[tikz,multi=tikzpicture,border=5pt]{standalone}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usetikzlibrary{arrows.meta,calc}
+
+\definecolor{navy}{HTML}{253B50}
+\definecolor{teal}{HTML}{467D80}
+\definecolor{pale}{HTML}{E9F0F2}
+
+% YlGnBu colormap, 9 stops (0.0, 0.125, ..., 1.0), same as matplotlib
+\definecolor{ycm0}{HTML}{FFFFD9}
+\definecolor{ycm1}{HTML}{EDF8B1}
+\definecolor{ycm2}{HTML}{C7E9B4}
+\definecolor{ycm3}{HTML}{7FCDBB}
+\definecolor{ycm4}{HTML}{41B6C4}
+\definecolor{ycm5}{HTML}{1D91C0}
+\definecolor{ycm6}{HTML}{225EA8}
+\definecolor{ycm7}{HTML}{253494}
+\definecolor{ycm8}{HTML}{081D58}
+
+% photo size (DroneVehicle images are 640x512, i.e. 5:4)
+\newcommand{\imgw}{5.0cm}
+\newcommand{\imgh}{4.0cm}
+
+% quality-map cell size (8 x 8 cells = 4.0 cm, same height as the photo)
+\newcommand{\cell}{.5}
+
+% image, or a pale placeholder if the file is missing
+\newcommand{\imgbox}[1]{%
+  \IfFileExists{#1}%
+    {\includegraphics[width=\imgw,height=\imgh]{#1}}%
+    {\textcolor{teal!20}{\rule{\imgw}{\imgh}}}}
+
+% photo panel: x, y, file, label
+\newcommand{\panel}[4]{%
+  \node[photo,label={[lbl]south:{#4}}] at (#1,#2) {\imgbox{#3}};}
+
+% map a value in [0,1] to a colour \qcol by interpolating the 9 stops
+\newcommand{\qfill}[1]{%
+  \pgfmathsetmacro{\qs}{min(max(#1,0),0.9999)*8}%
+  \pgfmathtruncatemacro{\qi}{floor(\qs)}%
+  \pgfmathtruncatemacro{\qn}{\qi+1}%
+  \pgfmathtruncatemacro{\qp}{round((\qs-\qi)*100)}%
+  \edef\qcol{ycm\qn!\qp!ycm\qi}}
+
+\tikzset{
+  font=\sffamily\small,
+  photo/.style={draw=navy,line width=.6pt,inner sep=0pt},
+  lbl/.style={font=\sffamily\small,align=center,text width=5.2cm}}
+
+%=====================================================================
+% FIGURE 1: the four degradation types (2 x 2)
+%=====================================================================
+\begin{document}
+\begin{tikzpicture}
+  \panel{0}{0}{images/deg_water.png}{(a) Water droplet blur}
+  \panel{5.8}{0}{images/deg_motion.png}{(b) Motion blur}
+  \panel{0}{-5.3}{images/deg_noise.png}{(c) Sensor noise}
+  \panel{5.8}{-5.3}{images/deg_saturation.png}{(d) Saturation}
+\end{tikzpicture}
+
+%=====================================================================
+% FIGURE 2: severely degraded test set
+%=====================================================================
+\begin{tikzpicture}
+  \panel{0}{0}{images/severe_water.png}{(a) Severe water droplet blur}
+  \panel{5.8}{0}{images/severe_noise.png}{(b) Severe sensor noise}
+\end{tikzpicture}
+
+%=====================================================================
+% FIGURE 3: sample image and its ground-truth quality map
+%=====================================================================
+\begin{tikzpicture}
+  % sample image: spans x = -2.5 ... 2.5
+  \panel{0}{0}{images/gt_sample.png}{Degraded RGB image}
+
+  % quality map spans x = 5.0 ... 9.0, centred at \mx
+  \newcommand{\mx}{7.0}
+
+  % arrow with equal 0.4 cm gaps to the image (2.5) and the map (5.0)
+  \draw[->,>=Latex,draw=navy,line width=.9pt] (2.9,0)--(4.6,0);
+
+  % ---- 8 x 8 map: rows listed top to bottom, values in [0,1] ----
+  \foreach \row [count=\r from 0] in {
+    {0.92,0.82,0.86,0.90,0.92,0.93,0.94,0.94},
+    {0.90,0.80,0.62,0.82,0.88,0.92,0.93,0.93},
+    {0.70,0.42,0.30,0.45,0.72,0.90,0.93,0.93},
+    {0.45,0.15,0.02,0.22,0.50,0.78,0.92,0.93},
+    {0.42,0.08,0.02,0.28,0.62,0.80,0.92,0.92},
+    {0.58,0.28,0.35,0.58,0.82,0.90,0.94,0.94},
+    {0.88,0.72,0.65,0.80,0.88,0.92,0.94,0.94},
+    {0.93,0.85,0.80,0.88,0.92,0.94,0.95,0.95}}{
+    \foreach \v [count=\c from 0] in \row {
+      \qfill{\v}
+      \filldraw[fill=\qcol,draw=black,line width=.4pt]
+        ({\mx-4*\cell+\c*\cell},{4*\cell-(\r+1)*\cell}) rectangle ++(\cell,\cell);
+    }
+  }
+  \draw[black,line width=.8pt] ({\mx-4*\cell},{-4*\cell}) rectangle
+       ({\mx+4*\cell},{4*\cell});
+
+  % label, top-aligned with the image label
+  \node[lbl,anchor=north] at (\mx,-2) {RGB quality map ($8\times8$)};
+
+  % ---- colour bar (0.5 cm right of the map) ----
+  \foreach \k [evaluate=\k as \kn using int(\k+1)] in {0,...,7}{
+    \shade[bottom color=ycm\k,top color=ycm\kn]
+      (9.5,{-2+\k*.5}) rectangle (9.8,{-2+\k*.5+.5});}
+  \draw[black,line width=.6pt] (9.5,-2) rectangle (9.8,2);
+  \foreach \t in {0,0.2,0.4,0.6,0.8,1.0}{
+    \draw[black,line width=.5pt] (9.8,{-2+\t*4})--(9.9,{-2+\t*4});
+    \node[anchor=west,font=\sffamily\small,inner xsep=3pt]
+      at (9.9,{-2+\t*4}) {\t};}
+\end{tikzpicture}
+\end{document}

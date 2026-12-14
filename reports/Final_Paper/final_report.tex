@@ -1,0 +1,635 @@
+% Final Report Document
+
+\documentclass[conference]{IEEEtran}
+
+% ---------------------------------------------------------
+% PACKAGES
+% ---------------------------------------------------------
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{xcolor}
+\usepackage{makecell}
+
+\definecolor{sectionblue}{RGB}{0,51,102}
+
+% ---------------------------------------------------------
+% HYPERLINK SETUP
+% ---------------------------------------------------------
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+% ---------------------------------------------------------
+% DOCUMENT
+% ---------------------------------------------------------
+
+\begin{document}
+\pagestyle{plain}
+
+% ---------------------------------------------------------
+% TITLE
+% ---------------------------------------------------------
+
+\title{
+    PACE: Patch-Adaptive Cross-attention for Efficient Multimodal Sensor Fusion
+    \\
+    \vspace{0.5em} \large \emph{Final Project Report}
+}
+
+\author{
+    \IEEEauthorblockN{Tegan Hakim, Gili Gordiyenko}
+    \IEEEauthorblockA{
+        Department of Computer Science\\
+        University of Maryland, College Park\\
+        College Park, MD, USA\\
+        December 2026
+    }
+}
+
+\maketitle
+
+% =========================================================
+% ABSTRACT
+% =========================================================
+
+\begin{abstract}
+Computationally efficient and reliable multimodal sensor information processing are the apex goals of autonomous systems, including UAVs reliant upon perception in operational environments with low-SWaP (size, weight, and power) constraints. Infrared and RGB sensing contain complementary information capable of improving perception under degraded sensor conditions when properly fused. Conventional dense cross-attention introduces unnecessary computational overhead by performing fusion to regions where fusion may not be beneficial. PACE (Patch-Adaptive Cross-Attention for Efficient Multimodal Sensor Fusion) is a reliability-guided framework designed to perform cross-attentive fusion to spatial regions where fusion is predicted to improve perception abilities. PACE's architecture integrates modality-specific feature encoders and quality estimators with a single lightweight learned reliability gate and patch-selective CrossFuse-based fusion component. The configuration bypasses unnecessary fusion and retains information from the more reliable modality when beneficial. This project evaluated PACE against a trivial 50/50 pixel-wise addition baseline and a dense CrossFuse baseline with a downstream object detection head that remained constant across all three architectures. Measurements included vehicle detection accuracy, inference latency, peak memory utilization, and fusion quality using an NVIDIA Jetson AGX Thor. When compared to CrossFuse, PACE achieved a 50.86\% reduction in end-to-end inference latency, an 88.89\% reduction in fusion-stage latency, a 10.50\% improvement in mAP@50, and an 11.63\% improvement in detection recall. While fusion quality also improved with a 40.90\% increase in $Q^{AB/F}$, peak CUDA memory utilization increased by 47.04\%. Data revealed that despite a memory tradeoff, selective fusion significantly reduced inference-time computational load while improving downstream detection and fusion quality. The patch-selective nature of PACE holds great potential for improving multimodal resource-constrained autonomous perception.  
+\end{abstract}
+
+% we can omit this for now
+% \begin{IEEEkeywords}
+% \end{IEEEkeywords}
+
+% =========================================================
+% INTRODUCTION
+% =========================================================
+
+\section{Introduction}
+
+\subsection{Problem and Motivation}
+Modern computer vision systems, including applications spanning both civilian and military domains, rely upon visible/RGB and infrared (IR) sensing modalities. These modalities support various mission-critical defense operations, including intelligence, surveillance, and reconnaissance (ISR). Amid the growing prevalence of asymmetric warfare, small and low-cost unmanned systems have become an increasingly developed tool for defense-related missions. Unmanned aerial vehicles (UAVs) offer platforms that procure intelligence and target in contested operational environments. In so doing, direct threats to the human warfighter are minimized. However, UAVs reliant upon resource-constrained, low-SWaP (size, weight, and power) edge computing devices may be confronted with limited onboard computational resources and strict processing-time constraints that necessitate efficient algorithms to balance computational demands with perception accuracy \cite{im2019optimization}. Low-SWaP systems, therefore, encounter an inherent tradeoff between speed and accuracy as computationally intensive algorithms may improve performance but exceed the time and resource budgets of operational edge platforms \cite{im2019optimization}. In defensive operations, both time and accuracy are critical to success.
+
+UAVs are also expected to operate for extended periods of time in challenging and unpredictable environments, including adverse weather conditions where sensor degradation can arise from noise, occlusion, and other interference. In such situations, the quality of RGB and IR data can be substantially compromised, model predictions adversely affected, and overall mission efficacy undermined. Of note is the failure of many modern computer vision models to train on datasets that mimic the unpredictable sensor degradations encountered during real-world deployments. Resulting discrepancies can significantly harm the robustness and reliability of the model. 
+
+To mitigate this challenge, multimodal sensor fusion, the combining of complementary information from multiple sensing modalities to improve overall perception, has emerged as an evidence-based solution \cite{imagefusion}. RGB and IR imaging offer distinct but complementary representations of a scene. This allows information from one modality to compensate for degradation in the other. For example, should RGB imaging become less reliable under low-light conditions, infrared imaging can preserve useful thermal information. Multimodal fusion leverages complementary characteristics and offers a promising approach to maintain reliable perception under unpredictable, modality-specific sensor degradation.
+
+\subsection{The Research Gap}
+Despite the advantages of improving perception under sensor degradation using multimodal sensor fusion, existing methods run cross-modal fusion over the entire image, regardless of each modality’s relative reliability. In using this approach, computational resources are expended in regions where complex fusion may be unnecessary. It also introduces unnecessary computational overhead and latency, inefficiencies particularly problematic for low-SWaP edge devices where timely perception is essential for mission success.
+
+International relations scholar Ian J. Reynolds recounts the significance of reducing processing latency as underscored by defense analysts John R. Allen and Darrell M. West, “In the end, warfare is a time competitive process, where the side able to decide fastest and move most quickly to execution will generally prevail” \cite[p.~493]{speedandwar}. Operational effectiveness of modern military systems therefore remains highly reliant upon computational efficiency.
+
+To improve the efficiency of RGB-IR fusion, the PACE (Patch-Adaptive Cross-Attention for Efficient Multimodal Sensor Fusion) framework is proposed to selectively perform cross-modal fusion in targeted regions where it is most beneficial. This framework aims to reduce unnecessary computation and latency while maintaining image quality and detection performance when compared to conventional state-of-the-art multimodal fusion approaches. PACE targets deployment on low-SWaP edge platforms where efficient and reliable perception can provide critical operational advantages. Ultimately, the PACE framework holds the potential to close an important gap in practice.
+
+This approach was evaluated using a UAV-based ISR use case focused on ground vehicle detection to support situational awareness and intelligence collection.
+
+\subsection{Research Question}
+
+\begin{quote}
+\textit{
+Can reliability-gated, patch-level cross-attention reduce inference cost and latency relative to dense multimodal fusion while preserving detection accuracy under low-SWaP edge constraints?
+}
+\end{quote}
+
+% =========================================================
+% RELATED WORK
+% =========================================================
+
+\section{Related Work}
+
+\subsection{Multimodal Visible--Infrared Fusion}
+
+FusionNet introduces a modality-aware framework that dynamically weights infrared and visible features across spatial regions to perform infrared and visible image fusion (IVIF) \cite{fusionnet2025}. Through this mechanism, relative informativeness of infrared and visible features determine their respective influence on the final image \cite{fusionnet2025}. This amplification of task-critical regions, combined with pixel-wise alpha blending, achieves high-quality multimodal fusion \cite{fusionnet2025}. \
+
+\indent FusionNet uses separate encoders for IR and visual information, along with a learned alpha blending module to adaptively combine information from both sensors \cite{fusionnet2025}. The framework achieves strong fusion quality to preserve critical infrared information and visible scene details \cite{fusionnet2025}. However, FusionNet performs fusion computation across the entire image, disregarding areas of high visible image quality where computation may be excessive. PACE addresses this by using patch-level reliability estimates to determine where fusion is beneficial.
+
+\subsection{CrossFuse}
+
+CrossFuse uses complementary features from visible/RGB and infrared modalities to perform image fusion that focuses on features that exhibit low correlation. \cite{crossfuse2024}. The framework boasts two independent feature encoders, one assigned to each modality of possible inputs. Vector outputs are fed into self-attention and cross-attention, and then a decoder will reconstruct an image using the attention outputs. A two-step training process follows. The encoders are first pretrained specific to each modality, and this is followed by training the fusion model to minimize reconstruction loss \cite{crossfuse2024}. 
+
+
+% =========================================================
+% Project Goals
+% =========================================================
+
+\section{Project Goals}
+
+\begin{enumerate}
+    \item Reproduce a dense CrossFuse-based multimodal fusion baseline modified to produce object detections.
+
+    \item Develop a patch-level visible/IR quality and reliability estimation model.
+
+    \item Design and train a lightweight learned gating model to determine which patches require cross-attention.
+
+    \item Implement the overall PACE framework to produce object detections.
+
+    \item Evaluate PACE against various baselines using detection accuracy, inference latency, memory utilization, and fusion quality.
+\end{enumerate}
+
+% =========================================================
+% METHODOLOGY AND SYSTEM ARCHITECTURE
+% =========================================================
+
+\section{Methodology and System Architecture}
+
+\subsection{Overall PACE Architecture}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_pace.pdf}
+  \caption{Overview of the PACE architecture, illustrating multimodal feature extraction, modality-specific quality estimation, reliability-gated patch selection, selective cross-attention fusion, and downstream vehicle detection.}
+  \label{fig:pace}
+\end{figure*}
+
+The PACE architecture follows a multi-stage computer vision pipeline that utilizes input from paired visible/RGB and IR images to yield a fused image and object detections with bounding boxes and confidence scores. The architecture consists of five core stages: feature encoding, patch-level quality estimation, patch-level reliability gating, selective fusion, and feature decoding and object detection.
+
+\subsection{Feature Encoding}
+
+PACE reuses the original CrossFuse feature-extraction backbone by deploying two independently trained encoders that extract modality-specific spatial features from the input images. In this first stage, feature encoding, a separate convolutional encoder is allocated for each modality, visible/RGB and infrared input. The encoders capture low-level texture information and higher-level semantic features that provide the foundation for downstream quality estimation and fusion.
+
+\subsection{Patch-Level Quality Estimation}
+
+The second stage, patch-level quality estimation, uses two independently trained quality estimation models, one for each modality, to estimate sensor reliability. Each estimator generates a spatial quality map that is organized into an $8 \times 8$ grid of patches, and each cell is assigned a quality score. Let $Q_{\mathrm{RGB},i}$ and $Q_{\mathrm{IR},i}$ denote the predicted quality scores for the $i$-th patch in the RGB and IR modalities, respectively. These scores are normalized to a range of $[0,1]$, where values closer to 1 indicate higher patch quality and values closer to 0 indicate potential degradation. Low-quality scores may arise from adverse environmental conditions, including fog, poor illumination, and sensor noise. The RGB and IR quality maps are central features of PACE and supply data used by the downstream reliability gate to determine where cross-modal fusion is most beneficial.
+
+\subsection{Patch-Level Reliability Gating}
+
+The third stage, patch-level reliability gating, creates an organized $8 \times 8$ fusion map from a lightweight convolutional network that processes input from the generated RGB and IR quality maps to predict a continuous fusion activation value for each patch. Predictions are then passed through a sigmoid activation function to produce values between 0 and 1 that represent the gate’s estimated activation probability for each patch. An empirically selected threshold of $\tau = 0.26$ was utilized to benchmark the continuous predictions given its improved performance relative to the conventional threshold value of 0.5. This thresholding operation produces binary patch-level routing decisions to reconcile whether each patch will undergo cross-modal fusion or bypass the fusion operation.
+
+\subsection{Selective Fusion}
+
+The fourth stage, selective fusion, applies the CrossFuse-based fusion mechanism exclusively to patches selected by the reliability gate. The binary routing decision for each patch $i$ is defined as:
+
+\begin{equation}
+    F_i =
+    \begin{cases}
+        1, & \text{if } \sigma(z_i) > \tau \\
+        0, & \text{otherwise}
+    \end{cases}
+    \label{eq:reliability_gate}
+\end{equation}
+
+where $z_i$ represents the predicted logit for patch $i$, $\sigma(\cdot)$ denotes the sigmoid activation function, and $\tau = 0.26$ is the empirically selected threshold. A value of $F_i = 1$ activates cross-modal fusion, whereas $F_i = 0$ bypasses the fusion operation. For patches that bypass fusion, PACE retains the input image patch from the modality with the higher predicted quality score. The preferred modality for each patch is determined by:
+
+\begin{equation}
+    M_i^{\mathrm{pref}} =
+    \underset{m \in \{\mathrm{RGB},\mathrm{IR}\}}{\arg\max}
+    \; Q_{m,i}
+    \label{eq:preferred_modality}
+\end{equation}
+
+where $Q_{m,i}$ denotes the predicted quality score for modality $m$ at patch $i$. PACE uses this comparison to retain the corresponding input image patch from the modality with the higher quality score. If the scores are equal, the RGB modality is selected as it likely contains a higher level of detail compared to the corresponding infrared image. By limiting expensive fusion operations only to selected patches, PACE reduces unnecessary computation and latency while preserving image fusion quality.
+
+\subsection{Feature Decoding and Object Detection}
+
+The fifth and final stage, feature decoding and object detection, reconstructs the selected fused patches using the CrossFuse decoder and combines them with the retained image patches from the preferred modality to produce a complete fused image. The resulting image is then passed through a YOLOv11n detection head to generate the final object predictions, including class labels, bounding boxes, and confidence scores.
+
+% =========================================================
+% IMPLEMENTATION AND ENGINEERING
+% =========================================================
+
+\section{Implementation and Engineering}
+
+\subsection{Dataset and Preprocessing}
+
+The VisDrone-DroneVehicle aerial RGB-IR vehicle detection dataset was selected for this project and consisted of 56,878 total individual images, forming 28,439 corresponding RGB-IR pairs \cite{dronevehicle}. These images were captured from drone footage of parking lots, urban/residential areas, and other environments both in daylight and nighttime conditions. The RGB and IR image pairs were aligned and contained bounding-box annotations for five vehicle categories: car, truck, bus, van, and freight\_car. The dataset was divided into training, validation, and test sets with 17,990, 1,469, and 8,980 image pairs, respectively \cite{dronevehicle}.
+
+Identical dataset splits and preprocessing steps were implemented across the baselines and PACE to ensure observed differences in evaluation metrics could be solely attributed to the proposed PACE architecture, namely detection performance and computational cost, as opposed to side-effects from inconsistencies in the training data.
+
+The dataset is publicly available through Kaggle\footnote{\url{https://www.kaggle.com/datasets/brendanalvey/visdrone-dronevehicle}}.
+
+\subsection{Synthetic Data Generation}
+
+While the original VisDrone-DroneVehicle dataset did support image detection across various environmental conditions, it did not contain specific sensor degradations needed to accurately evaluate PACE’s ability to estimate patch-level sensor reliability. Controlled degradations were therefore introduced into the paired RGB and IR images via development of a synthetic data degradation pipeline. Figure~\ref{fig:degradations} visualizes the four degradation types that were applied: water droplet blur, motion blur, sensor noise, and saturation. Each image pair had a 50\% probability of receiving a degradation, and both the target modality and degradation type were sampled uniformly. The severity and spatial location of each degradation were randomized to create varied degradation patterns across the dataset. This process produced 16,005 clean image pairs (56.3\%) and 12,406 degraded image pairs (43.7\%). The seeded randomness leveraged by this pipeline enabled full reproducibility upon demand.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=1,width=\columnwidth]{figures/fig_synthetic.pdf}
+  \caption{Examples of the four synthetic degradations: (a) water droplet blur, (b) motion blur, (c) sensor noise, and (d) saturation.}
+  \label{fig:degradations}
+\end{figure}
+
+A severely degraded dataset was also generated to evaluate model robustness under more challenging sensor conditions. For each image pair, one modality was randomly selected and subject to either severe sensor noise or water droplet blur. Degradation placement prioritized regions containing annotated vehicles and targeted approximately 50\% image coverage. This set challenged downstream detection and fusion to ascertain if the PACE model could preserve useful information from the less-degraded modality.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=2,width=\columnwidth]{figures/fig_synthetic.pdf}
+  \caption{Examples from the severely degraded test set: (a) severe water droplet blur and (b) severe sensor noise.}
+  \label{fig:severe}
+\end{figure}
+
+\subsection{Ground Truth Quality Map Generation}
+
+The quality estimators are central to the PACE architecture. However, the original dataset did not include ground-truth quality labels at the patch level necessary for training. To address this limitation, ground-truth quality maps were created during the synthetic data generation pipeline, and a quality score was assigned to each region of an $8 \times 8$ grid. The quality scores are calculated using the baseline quality of the original image as well as the severity and spatial extent of any synthetically introduced degradation.
+
+Analysis of the IR imagery in the dataset revealed it to be of consistently high quality thereby supporting the baseline quality map to be initialized to 1.0. Significant variance in illumination of RGB imagery required the baseline quality map to undergo estimation using pixel-level luminance values. Given normalized RGB pixel values, luminance was calculated using the luminance derivation specified in Section 3, Item 3.2 of Recommendation ITU-R BT.709-6 \cite{itu_bt709}. Luminance values were then converted into quality scores in the range $[0,1]$, with values below 0.05 receiving zero quality and values above 0.15 receiving full quality. The resulting pixel-level scores were averaged within each grid cell to produce the baseline RGB quality map.
+
+For each degradation applied when generating the synthetic data, the degradation severity along with a binary mask identifying the affected pixels was saved. Degradation coverage $C_{i,j}$ was calculated as the fraction of its pixels affected by the degradation using the corresponding saved binary mask. This occurred for each grid cell. The final ground-truth quality score was calculated as:
+
+\begin{equation}
+Q_{i,j}^{\mathrm{GT}} = Q_{i,j}^{\mathrm{base}}(1-C_{i,j}S),
+\end{equation}
+
+where $Q_{i,j}^{\mathrm{base}}$ is the baseline patch quality, $C_{i,j}$ is the degradation coverage, and $S$ is the degradation severity. Non-degraded patches simply retained their baseline quality. This approach provided simple, spatially localized supervision for learning patch-level sensor reliability.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[page=3,width=\columnwidth]{figures/fig_synthetic.pdf}
+  \caption{A degraded RGB image and its ground-truth quality map on an $8 \times 8$ grid. Lower values indicate lower reliability.}
+  \label{fig:gtmap}
+\end{figure}
+
+\subsection{Model Implementation}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_inside_pace.pdf}
+  \caption{Quality estimation and patch-level reliability gating in PACE. Each modality-specific quality estimator predicts an $8 \times 8$ patch-level quality map ($Q_{\mathrm{RGB}}$, $Q_{\mathrm{IR}}$). A lightweight convolutional gate takes both maps as input and applies a sigmoid, and the output is thresholded at $\tau=0.26$ to give a binary routing map $F$, where $F_i=1$ sends patch $i$ to cross-modal fusion and $F_i=0$ bypasses it.}
+  \label{fig:gate}
+\end{figure*}
+
+PACE is reliant upon the seamless cooperation of five learned models driven by modality-specific encoders, modality-specific quality estimators, a reliability gate, a transformer-based fusion model, and an object detector. Specific to the first component, modality-specific encoders, CrossFuse’s nine-layer Convolutional Neural Network (CNN) architecture was reused by these encoders to extract shallow and deep feature representations through convolutional and dense blocks with max-pooling. Separate encoders that each contained approximately 1.13 million parameters were trained for RGB and IR inputs. Validation losses were calculated at 0.00140 for RGB and 0.00498 for IR using a combination of mean squared error (MSE) and structural similarity (SSIM).
+
+The second component involved two independently trained quality estimators, one for each modality. Each estimator used a three-layer CNN consisting of two $3 \times 3$ convolutional layers followed by a $1 \times 1$ output convolution. ReLU activations were used in the intermediate layers, and sigmoid activation produced an $8 \times 8$ quality map. Each model contained approximately 95,000 parameters. The RGB estimator achieved a validation MSE of 0.00189, and the IR estimator achieved 0.00083.
+
+The third component of PACE was the reliability gate which consisted of three sequential $1 \times 1$ convolutional layers with ReLU activations and a final sigmoid activation to produce an $8 \times 8$ fusion map. The reliability gate signified where cross-modal fusion should be activated, and unlike modality-specific components, represented a single shared model containing 337 parameters. It achieved a validation weighted binary cross-entropy (BCE) loss of 0.0130.
+
+The fourth component of the PACE framework relied upon the \texttt{Trans\_FuseNet} architecture which powered the CrossFuse-based fusion model. RGB and IR feature representations output by the trained encoders were processed by a transformer-based cross-attention mechanism with 16 attention heads. A fusion decoder reconstructed the fused image. The model was trained on an objective considering both YOLOv11n detection loss and fusion loss. The fusion loss combined pixel-level MSE and gradient-based MSE, weighted by 1.0 and 10.0, respectively. The validation loss of 4892.62 represented the average combined detection and fusion loss, rather than the fusion loss alone.
+
+The final component used by PACE is a lightweight YOLOv11n detector configured for grayscale input and five vehicle classes. This object detector contained approximately 2.6 million parameters and was used to generate the final vehicle detections from the fused output. Its validation loss was not independently recorded as a subset of the overall fusion loss.
+
+\subsection{Training Pipeline}
+
+The initial step in PACE development involved reproducing the CrossFuse baseline using the custom synthetically degraded dataset. The original CrossFuse architecture was preserved, including the separate modality-specific encoders for RGB and IR inputs and the CrossFuse dense fusion transformer. After training, the encoder and fusion model weights were frozen for the remainder of the PACE development process. The YOLOv11n object detector was also trained on the custom dataset and its weights frozen after training in similar fashion. The pretrained detector provided consistency across experiments such that any differences in performance could be clearly credited towards changes in the pipeline architectures instead of variation in the downstream detection process. 
+
+Modality-specific quality estimators using the ground-truth quality maps were trained next. During training on the synthetic datasets, each RGB and IR image was passed through its respective frozen encoder to extract deep feature representations. Expanding upon these learned features, four degradation-aware feature maps were computed using Sobel gradient magnitude, Laplacian magnitude, local variance, and high-frequency residual. These features capture complementary image characteristics, including edge strength and sharpness, fine details and blur, local intensity fluctuations, and texture information. The four degradation-aware feature maps were spatially aligned with the encoder outputs and concatenated with the 128-dimensional deep feature vector at each spatial location to produce a 132-dimensional representation. This combined representation was then provided to the corresponding modality-specific quality estimator from which it learned to predict the patch-level quality maps using both the encoded semantic features and explicit degradation-related information.
+
+PACE quality estimators were initially trained using an original image resolution of $640 \times 512$. Although this approach achieved strong quality estimation performance, the combined inference time of the encoders and quality estimators yielded approximately 37.5 ms on average. Given that CrossFuse is trained to accept $256 \times 256$ images, the PACE encoders had to compute features for a $640 \times 512$ image as well as a $256 \times 256$ image. To reduce computational overhead, the PACE estimators were retrained using images resized to $256 \times 256$. Requiring a single pass through the encoders of a significantly smaller image reduced the combined encoding and quality estimation time to approximately 6.5 ms on average. Despite this 82.7\% reduction in latency or input resolution, a noticeable decrease in quality estimation performance resulted.
+
+To address this loss in performance and maximize transfer of knowledge from higher-resolution inputs, student models were trained to reproduce teacher models’ quality predictions via knowledge distillation. Initial experimentation occurred using the original-resolution estimators as teacher models and the $256 \times 256$ estimators as student models. This approach failed to sufficiently produce strong improvements in estimation accuracy and was unable to justify retaining the smaller input resolution. An intermediate resolution of $384 \times 384$ was then explored to identify if better balance existed between computational efficiency and estimation performance. Images were resized to $384 \times 384$ for encoder feature extraction. Degradation-aware features were computed using the original-resolution images before being pooled to match the encoder feature dimensions. This allowed the estimators to retain more detailed degradation information without processing full-resolution images. Not only did the $384 \times 384$ model demonstrate substantially improved quality estimation performance as compared to the $256 \times 256$ model, it simultaneously maintained a more favorable inference cost than the original-resolution approach. The $384 \times 384$ configuration was thereby selected for implementation given its established promise in delivering both estimation accuracy and computational efficiency. Following training and freezing of the encoder and quality estimator weights, the feature encoding and quality estimation components were satisfied, and the model was prepared to proceed to the downstream reliability gate and selective fusion stages.
+
+The patch-level reliability gate was then trained using the frozen encoders and quality estimators. During training, each RGB and IR image was processed by its respective frozen encoder at its original resolution of $640 \times 512$. The resulting feature representations were then passed to the original-resolution quality estimators for higher-performing quality predictions. This methodology was selected because inference latency was not a constraint during gate training, and therefore it was possible to prioritize accuracy of the quality estimates over computational efficiency. For each corresponding patch, three quality scores were obtained, namely the predicted quality of the RGB patch, the predicted quality of the IR patch, and the predicted quality of the fused patch. These quality scores informed pseudo-labels for supervising the reliability gate. A patch was labeled for fusion if the fused patch achieved a higher quality score than either individual modality. Otherwise, it was labeled to bypass fusion. Rather than relying on either modality independently, the pseudo-labels offered the binary supervision to identify regions of cross-modal fusion quality improvement.
+
+\subsection{Hardware and Software Environment}
+
+PACE was implemented in Python and incorporated the PyTorch framework for model development and training. NumPy, Pandas, and OpenCV were also utilized for data preprocessing, manipulation, and image processing.
+
+All model training and evaluation was performed on an NVIDIA Jetson AGX Thor equipped with 128 GB of LPDDR5X memory and 2,070 FP4 TFLOPS of AI compute. GPU acceleration was integrated throughout the development and evaluation of the CrossFuse baseline and proposed PACE architecture, inclusive of the feature encoders, quality estimators, reliability gate, and object detection head.
+
+Low-SWaP systems commonly rely on ARM-based edge computing platforms. The NVIDIA Jetson AGX Thor was selected for this project as it shares the ARM-based architecture commonly found in embedded edge computing systems and offers a more representative evaluation environment than conventional desktop hardware. While the AGX Thor is more powerful than many resource-constrained deployment platforms, its use allowed evaluation of PACE under hardware conditions that more closely resemble real-world edge deployment. Consequently, measurements provide a useful indication of PACE’s performance in practical low-SWaP applications but may exhibit variability with less powerful edge devices.
+
+% =========================================================
+% EXPERIMENTAL SETUP
+% =========================================================
+
+\section{Experimental Setup}
+
+The PACE framework was evaluated against both a trivial baseline of 50/50 image addition and CrossFuse. All three of the evaluated methods followed the same flow of processing paired IR-RGB images and computing a fused representation that was fed into a downstream vehicle detector. The purpose of having diversity among the baselines in their computational cost and complexity is to determine whether PACE's selective cross-attention can emulate the best of two different strategies through reducing computation while improving detection and fusion quality. 
+
+\subsection{Baseline Architectures}
+
+The CrossFuse baseline is the original dense cross-attention fusion framework upon which PACE builds. It first uses two pretrained encoders to extract features from both modality inputs, and then performs cross-attention across all computed feature vectors. CrossFuse has no patch-level decisions and was modified from its original construction outlined in the literature by adding an object detection head and training its encoders on the selected synthetically degraded dataset. CrossFuse was designed to evaluate and compare the effects of selective versus complete/unconditional cross-attentive fusion.
+
+The 50/50 image addition baseline is a simple equal-weight parallel pixel-wise addition of the values in IR-RGB image pairs. This forms a fused image without any feature extraction, quality estimation, or cross-attention. As with CrossFuse and PACE, the generated fused output is piped into the object detection head for comparison. This baseline has a very low computation reference and spotlights whether the PACE framework’s added computational load would lend meaning to the findings.
+
+Prior to performing object detection, the complete PACE architecture was evaluated. The methodology section provided details on the feature encoding, patch-level quality estimation, patch-level reliability gating, selective fusion, and feature decoding and object detection. The completed, trained pipeline was used for evaluation.
+
+\subsection{Evaluation Metrics}
+
+The first metric category for evaluation was computational efficiency. End-to-end inference (ms) is a measure of latency and the time required for the entire pipeline to process an input pair. Fusion-stage latency (ms) is specific to the fusion strategy. Through measuring memory utilization (MB), information could be tracked on inference-time memory requirements to ascertain the feasibility of PACE for deployment on resource-constrained edge systems. Combined, these metrics determine if PACE’s selective fusion approach provides computational savings, and if the pursuit of lower latency exists at the cost of additional memory. It is crucial to note that these metrics must not be considered in isolation, as the tradeoff with detection and fusion quality is central to the downstream application of detection.
+
+The mAP@50 metric was used to evaluate detection precision across the different vehicle classes of car, truck, bus, van, and freight car. Recall was also measured to analyze the proportion of ground-truth vehicles successfully detected. While these metrics offer a gross overview as to whether PACE’s computational gains come at the cost of high-level detection performance, they do not lend deep understanding as to the quality of the fusion results.
+
+Edge stability F1 was also evaluated to provide information on the preservation of image structure and edges through the fusion process. $Q_{AB/F}$ provides data on how effectively edge information is carried over into the fused output. These metrics assist PACE in preventing unnecessary fusion by avoiding degraded and unreliable information. The data also reveal where the various fusion methods differ in their abilities to preserve useful image details after fusion. 
+
+The individual components of PACE were qualitatively evaluated using their intermediate outputs to ensure each stage produced expected results. Figure ~\ref{fig:gate} illustrates the intermediate patch-level quality estimates and resulting reliability gate decisions used in the overall architecture. This visualization depicts how PACE generates modality-specific quality estimates for paired RGB-IR images and combines them into a fusion map to support selective fusion.
+
+% =========================================================
+% RESULTS AND ANALYSIS
+% =========================================================
+
+\section{Results and Analysis}
+
+\subsection{Overall Detection Performance}
+
+Table~\ref{tab:detection} compares PACE against the CrossFuse baseline and a trivial 50/50 addition baseline. PACE achieves the highest mAP@50 and detection recall of the three methods. Its mAP@50 of 0.3674 is 10.50\% higher than CrossFuse (0.3325) and 8.41\% higher than addition (0.3389). For detection recall, PACE reaches 0.5478, which is 11.63\% higher than CrossFuse (0.4907) and 8.35\% higher than addition (0.5056). All percentage improvements reported in this section are relative to the compared method.
+
+Addition outperforms CrossFuse on both metrics, which indicates that applying dense cross-attention uniformly to every patch does not itself improve detection. PACE instead restricts cross-modal fusion to the patches selected by the reliability gate and retains the higher-quality modality elsewhere. The larger gain in recall than in mAP@50 suggests its main benefit is in detecting more vehicles overlooked by the baselines.
+
+\begin{table}[H]
+  \centering
+  \large
+  \renewcommand{\arraystretch}{1.4}
+  \setlength{\tabcolsep}{12pt}
+  \caption{Overall detection performance of PACE and the baseline fusion methods. Best results are in bold.}
+  \label{tab:detection}
+  \begin{tabular}{lcc}
+    \toprule
+    Method & mAP@50 & Recall \\
+    \midrule
+    Addition  & 0.3389 & 0.5056 \\
+    CrossFuse & 0.3325 & 0.4907 \\
+    PACE      & \textbf{0.3674} & \textbf{0.5478} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Memory Utilization}
+
+Table~\ref{tab:memory} reports the peak allocated CUDA memory of PACE, CrossFuse, and addition fusion during inference. PACE requires 480.12~MB, which is 47.04\% higher than CrossFuse (326.54~MB) and 201.87\% higher than addition (159.05~MB). All percentage differences reported in this section are relative to the compared method.
+
+This overhead is expected given the multi-stage design of PACE, which adds two quality estimators and a reliability gate on top of the CrossFuse fusion pipeline. Even so, its peak memory remains under 0.5~GB, which is small relative to the memory of common edge platforms: the NVIDIA Jetson Thor used in this work provides 128~GB, the Jetson Orin family provides 4--64~GB, and the Jetson Nano provides 4~GB. PACE therefore fits comfortably within the memory constraints of low-SWaP edge deployment, while its higher detection performance comes at only a modest memory cost.
+
+\begin{table}[H]
+  \centering
+  \large
+  \renewcommand{\arraystretch}{1.4}
+  \setlength{\tabcolsep}{12pt}
+  \caption{Peak allocated CUDA memory of PACE and the baseline fusion methods. Lower is better; the lowest value is in bold.}
+  \label{tab:memory}
+  \begin{tabular}{lc}
+    \toprule
+    Method & Peak memory (MB) \\
+    \midrule
+    Addition  & \textbf{159.05} \\
+    CrossFuse & 326.54 \\
+    PACE      & 480.12 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Computational Efficiency (Latency)}
+
+Table~\ref{tab:latency} reports the mean end-to-end inference latency of each method. PACE requires 34.21~ms per image pair, which is 50.86\% lower than CrossFuse (69.62~ms), an absolute reduction of 35.41~ms. Addition fusion is faster than PACE (8.33~ms), providing PACE a 310.68\% higher latency than addition, an absolute increase of 25.88~ms. All percentage differences reported in this section are relative to the compared method.
+
+Figure~\ref{fig:latency} demonstrates where inference time is spent. The reduction relative to CrossFuse occurs almost entirely from the fusion stage. By applying cross-attention only to the patches selected by the reliability gate, PACE speeds fusion time from 56.7~ms to 6.3~ms (88.89\% reduction). This time saving is partly offset by the added cost of the quality estimators and the reliability gate which raise the encoder-stage time from approximately 5.4~ms to 19.4~ms. Detection and non-maximum suppression time are similar for both methods. 
+
+While addition achieves the lowest inference latency, this efficiency comes at the expense of other performance metrics. In contrast, PACE reduces CrossFuse's inference latency by approximately half while also achieving better overall performance. These results highlight the value of incorporating patch-level quality estimation and reliability-guided selective fusion. PACE thereby improves the balance between computational efficiency and detection performance.
+
+\begin{table}[H]
+  \centering
+  \large
+  \renewcommand{\arraystretch}{1.4}
+  \setlength{\tabcolsep}{12pt}
+  \caption{End-to-end inference latency of PACE and the baseline fusion methods. Lower is better; the lowest value is in bold.}
+  \label{tab:latency}
+  \begin{tabular}{lc}
+    \toprule
+    Method & Latency (ms) \\
+    \midrule
+    Addition  & \textbf{8.33} \\
+    CrossFuse & 69.62 \\
+    PACE      & 34.21 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig_latency.pdf}
+  \caption{Breakdown of mean inference time by stage for CrossFuse and PACE. PACE reduces the fusion stage from 56.7~ms to 6.3~ms.}
+  \label{fig:latency}
+\end{figure}
+
+\subsection{Fusion Quality}
+
+Table~\ref{tab:fusion_quality} compares the edge stability F1 and the fusion quality metric $Q^{AB/F}$ of PACE, CrossFuse, and addition fusion. PACE achieves the highest score on both metrics. Its edge stability F1 of 0.8768 is 7.79\% higher than CrossFuse (0.8134) and 8.88\% higher than addition (0.8053). The difference is larger for $Q^{AB/F}$, where PACE reaches 0.6056, which is 40.90\% higher than CrossFuse (0.4298) and 62.40\% higher than addition (0.3729). $Q^{AB/F}$ is computed with respect to the clean source images. All percentage improvements reported in this section are relative to the compared method.
+
+The gains in edge stability are modest, whereas the gains in $Q^{AB/F}$ are substantial. This suggests that PACE is better at carrying edge information from the more reliable source into the output, particularly when one modality is degraded.
+
+\begin{table}[!t]
+  \centering
+  \large
+  \renewcommand{\arraystretch}{1.4}
+  \setlength{\tabcolsep}{12pt}
+  \caption{Edge stability F1 and $Q^{AB/F}$ of PACE and the baseline fusion methods. Higher is better; best results are in bold.}
+  \label{tab:fusion_quality}
+  \begin{tabular}{lcc}
+    \toprule
+    Method & Edge stability F1 & $Q^{AB/F}$ \\
+    \midrule
+    Addition  & 0.8053 & 0.3729 \\
+    CrossFuse & 0.8134 & 0.4298 \\
+    PACE      & \textbf{0.8768} & \textbf{0.6056} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Qualitative Results and Visualizations}
+
+Figure~\ref{fig:qualitative} compares the fused outputs of PACE, CrossFuse, and 50/50 addition on the same image pair. The CrossFuse and addition outputs show visible banded sensor noise across the image, while the PACE output is visibly cleaner and retains sharper vehicle and lane-marking detail. The quantitative and qualitative results together support three main findings.
+
+\textbf{PACE outperforms CrossFuse on nearly all metrics.} PACE improves on CrossFuse in detection performance (mAP@50 and recall) and in fusion quality (edge stability F1 and $Q^{AB/F}$), and it has lower end-to-end latency. The one exception is memory, where PACE requires more than the baselines because of its multi-stage design.
+
+\textbf{Complex fusion offers meaningful but conditional improvements.} The advantage of PACE is most apparent when sensor quality differs substantially between modalities, specifically when the RGB image is degraded and the IR image is of high quality. When both modalities provide useful information, the improvements are less pronounced.
+
+\textbf{Simple fusion remains a competitive solution.} 50/50 addition is a straightforward, computationally inexpensive alternative. For detection-focused applications without complex downstream tasks, it can be sufficient.
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/fig_qualitative_compare.pdf}
+  \caption{Qualitative comparison of fused outputs from PACE, CrossFuse, and 50/50 addition. The top row shows the full fused image and the bottom row shows the region marked in red. CrossFuse and addition exhibit visible striping artifacts that are not present in the PACE output.}
+  \label{fig:qualitative}
+\end{figure}
+% =========================================================
+% DISCUSSION AND PROJECT RETROSPECTIVE
+% =========================================================
+
+\section{Discussion and Project Retrospective}
+
+\subsection{Project Goals Accomplished}
+
+The key goals for this project were satisfied in full. While this research should be used as a springboard for future investigations of greater scope, the current project provides a solid foundation through (1) reproducing a dense CrossFuse-based multimodal fusion baseline modified to produce object detections, (2) developing a patch-level visible/IR quality and reliability estimation model, (3) designing and training a lightweight learned gating model to determine which patches require cross-attention, (4) implementing the overall PACE framework to produce object detections, and (5) evaluating PACE against various baselines using detection accuracy, inference latency, memory utilization, and fusion quality.
+
+\subsection{Deviations from the Original Proposal}
+
+The initial intent of this project was simply to train the quality estimators with human-labeled patch quality scores as the training signal. Synthetic degradation would be a time-permitting optional extension. The final product, however, was tandem development of a synthetically degraded core dataset with simultaneous computing of ground-truth quality maps. This provided a meaningful supervising signal without the need for manual, time-intensive annotations beyond the scope needed for training. Further, four degradation-aware features (Sobel gradients, Laplacian magnitude, local variance, and high-frequency residual) not mentioned at the outset of this project were added during the encoding process for richer feature representations.
+
+When developing the PACE model, the reliability gate was originally planned as a multilayer perceptron capable of considering modality quality scores and current system resource availability. Testing, however, revealed a lightweight convolutional gate to alone be effective for processing spatial data. Evaluating system resources in tandem was found to be beyond the scope for a feasible semester's worth of work. A decision was made to defer this initiative to those interested in following up on this study when due diligence could be spent on simulation and experimentation. Therefore, only the quality maps of both modalities were utilized.
+
+The project did, however, grow in scope as the evaluation was expanded beyond that initially envisioned and outlined. A trivial 50/50 image addition baseline was included along with the proposed CrossFuse baseline, and fusion-specific quality metrics were incorporated beyond the downstream detection accuracy success signal. 
+
+Finally, while the project proposal highlighted the need for cloud GPU compute via a virtual machine, the research was instead completed on a Jetson AGX Thor, an edge-computing hardware. This change in computing hardware offered greater authenticity and reliability to project development, deployment, and analysis.
+
+
+\subsection{Challenges and Limitations}
+
+A limitation of the PACE reliability gate lies in the lack of ground-truth quality maps for fused RGB-IR images. While ground-truth quality maps were synthetically generated for individual RGB and IR modalities, no equivalent annotations exist for their fused representations. To assess the quality of these fused images and generate pseudo-labels for gate training, the pre-trained RGB quality estimator was utilized. The assumption exists that the RGB quality estimator offers meaningful quality values for fused representations despite its exclusive training on RGB imagery. However, the different characteristics of fused multimodal representations may, in fact, introduce a domain mismatch capable of reducing the accuracy of the estimates. It can therefore be argued that the reliability gate may learn suboptimal fusion decisions when the estimated quality of a fused image does not accurately reflect its actual quality. Undoubtedly, the reliability of gate supervision would improve if future work developed a dedicated fused-image quality estimator or obtained ground-truth quality annotations for fused representations.
+
+Another challenge encountered during evaluation was that object detection performance alone did not fully capture the contributions of PACE. As detection models were often able to identify vehicles even under degraded image conditions,  improvements in detection metrics could be masked, even with improved image quality. Consequently, PACE’s ability to preserve useful visual information by avoiding unnecessary fusion in degraded regions should not be evaluated by object detection metrics alone. PACE’s primary contributions extend beyond detection performance and include improved image quality through reliability-guided modality selection and reduced computational cost through selective cross-modal fusion. A more comprehensive evaluation of the framework may thereby be achieved when image quality and computational efficiency are evaluated alongside detection performance.
+
+% =========================================================
+% CODE DELIVERABLES AND UNIT TESTING
+% =========================================================
+
+\section{Code Deliverables and Unit Testing}
+
+\subsection{Repository Structure and Code Organization}
+
+All project source code, experiment files, documentation, and corresponding unit and integration tests were tracked in the \href{https://github.com/TeganHakim/PACE}{PACE GitHub repository}. In the repository, each of the major PACE components as well as the artifacts from the experimentation and development process were organized into dedicated directories which are described in the \href{https://github.com/TeganHakim/PACE/blob/reorganization/README.md#repository-structure}{README}. 
+
+Major code and project deliverables can be categorized as follows:
+
+\begin{itemize}
+    \item \underline{Code:} Modified CrossFuse and image addition baselines with detection head, complete PACE framework, unit and end-to-end training \& evaluation pipelines.
+
+    \item \underline{Data:} Processed RGB/IR image pairs and their corresponding synthetically degraded datasets, ground-truth quality maps, and the realistically degraded test dataset.
+
+    \item \underline{Trained Models:} Modality-specific encoders and quality estimators, the learned reliability gate, patch-selective fusion module, and YOLO11n object detector.
+
+    \item \underline{Code Documentation:} Description of PACE architecture and repository structure, environment setup instructions, reproducibility guidelines, and training and evaluation workflows.
+
+    \item \underline{Distribution:} GitHub repository storing source code, unit and integration tests, documentation, dataset access instructions, experimental results, and reproducibility guidance.
+\end{itemize}
+
+
+
+
+\subsection{Individual Code Units}
+
+Table~{\hypersetup{linkcolor=blue}\ref{tab:code_units}} summarizes the major functional code units, their responsibilities, implementation files, and corresponding tests. All test files are located in the \texttt{tests/} directory.
+
+A pytest test suite was developed to provide an easily usable interface for validating the functionality and correctness of all the major components of PACE and their integrations. Data preprocessing tests perform checks including dataset loading verification and quality label generation, model component tests validate the training entry points, pipeline behavior and evaluation calculations, and system integration tests evaluate the correctness of inter-component operations. The complete test suite executes successfully on a correctly configured and set up environment. 
+
+\begin{table*}[t]
+\centering
+\caption{Major Code Units and Corresponding Tests}
+\label{tab:code_units}
+
+\scriptsize
+\renewcommand{\arraystretch}{1.4}
+\setlength{\tabcolsep}{4pt}
+\Urlmuskip=0mu plus 2mu
+
+\begin{tabular}{|
+    >{\raggedright\arraybackslash}p{2.4cm}|
+    >{\raggedright\arraybackslash}p{3.5cm}|
+    >{\raggedright\arraybackslash}p{4.3cm}|
+    >{\raggedright\arraybackslash}p{5.3cm}|
+}
+\hline
+\textbf{Code Unit} &
+\textbf{Purpose} &
+\textbf{Implementation Files} &
+\textbf{Test Files} \\
+\hline
+
+Dataset Preprocessing and Degradation
+& Prepares RGB--IR images, generates degradations, and loads datasets.
+& \path{prototyping/synthetic_data_degradation/},
+  \path{pace/data/},
+  \path{pace/dataset.py}
+& \path{test_dataset_preprocessing.py},
+  \path{test_data_module_parity.py} \\
+\hline
+
+Quality Map Generation
+& Generates patch-level quality labels from sensor degradation and image characteristics.
+& \path{pace/data/quality_labels.py},
+  \path{prototyping/synthetic_data_degradation/quality_labels.py}
+& \path{test_quality_labels.py},
+  \path{test_quality_labels_parity.py} \\
+\hline
+
+Spatial Quality Estimation
+& Predicts modality-specific quality maps using learned and degradation-aware features.
+& \path{prototyping/quality_estimator/},
+  \path{pace/models/quality.py}
+& \path{test_pipeline_behavior.py},
+  \path{test_model_import_compatibility.py},
+  \path{test_pretrained_model_compatibility.py} \\
+\hline
+
+Reliability Gate
+& Determines which patches undergo cross-modal fusion.
+& \path{prototyping/reliability_gate/},
+  \path{pace/models/gate.py}
+& \path{test_reliability_gate.py},
+  \path{test_pipeline_behavior.py},
+  \path{test_pretrained_model_compatibility.py} \\
+\hline
+
+Selective Fusion
+& Applies cross-attention to selected patches and bypasses fusion elsewhere.
+& \path{prototyping/selective_fusion/local_crossfuse.py},
+  \path{pace/models/fusion.py}
+& \path{test_selective_fusion.py},
+  \path{test_pipeline_behavior.py} \\
+\hline
+
+Training Pipeline
+& Implements model training, loss functions, and checkpoint handling.
+& \path{prototyping/quality_estimator/train.py},
+  \path{prototyping/reliability_gate/train.py},
+  \path{pace/training/}
+& \path{test_training_contract.py},
+  \path{test_training_entrypoints.py},
+  \path{test_pipeline_behavior.py} \\
+\hline
+
+Evaluation Pipeline
+& Computes detection, fusion quality, latency, and memory metrics.
+& \path{evaluation/},
+  \path{pace/evaluate.py}
+& \path{test_evaluation_regression.py},
+  \path{test_condition_analysis_contract.py},
+  \path{test_explicit_evaluation_hooks.py},
+  \path{test_pipeline_behavior.py} \\
+\hline
+
+System Integration and Reproducibility
+& Checks component compatibility, research artifacts, and hardware readiness.
+& \path{pace/},
+  \path{evaluation/jetson_preflight.py},
+  \path{tools/inventory_experiments.py}
+& \path{test_model_import_compatibility.py},
+  \path{test_pretrained_model_compatibility.py},
+  \path{test_jetson_preflight.py},
+  \path{test_experiment_inventory.py} \\
+\hline
+
+\end{tabular}
+\end{table*}
+
+
+\subsection{Documentation and Reproducibility}
+
+The root README.md provides an overview of the project and the PACE architecture. It also offers an explanation of the repository structure as well as setup instructions and guidance for training and evaluation runs. Further, a specific \href{https://github.com/TeganHakim/PACE/blob/reorganization/prototyping/synthetic_data_degradation/README.md}{README} is available with additional details on the synthetic data degradation process, reproducibility, and the structure of the generated datasets. All python files in the codebase have headers and function documentation, as well as inline comments, to explain the key parts of the implementation and aid with understanding. Git was used for version control to preserve experimental iterations throughout the development process.
+
+As noted in the README, synthetic data generation uses a fixed random seed of 42 to ensure reproducibility of the degradation process. The scripts to perform data preprocessing and generate the corresponding quality labels are included in the repository as reusable scripts. All project training configurations, model checkpoints, and evaluation scripts are preserved to enable experiment reproduction. The README also offers instructions on accessing the larger dataset available externally through Google Drive. While the automated tests can be executed with \texttt{python -m pytest -q tests/}, full reproduction requires following the instructions to obtain the datasets, most recent model checkpoints, and compatible hardware/software to configure the environment. The final performance evaluation was performed on the NVIDIA Jetson AGX Thor using the process and methods previously discussed. 
+
+% =========================================================
+% X. CONCLUSION AND FUTURE WORK
+% =========================================================
+
+\section{Conclusion and Future Work}
+
+\subsection{Summary of Contributions}
+The PACE framework addresses the computational inefficiency caused by unconditional dense cross-attentive fusion between IR-RGB input modalities by introducing a patch-selective fusion framework. PACE combines modality-specific quality estimators with a lightweight learned reliability gate and a selective patch-level fusion layer to allocate cross-attention computation only to where multimodal information is predicted to be beneficial. This project introduced a complete multimodal fusion and vehicle detection pipeline and evaluated its performance against a dense CrossFuse baseline and a trivial 50/50 addition baseline under intensely degraded realistic sensor scenarios.
+
+PACE achieved a 50.86\% reduction in end-to-end latency, an 88.89\% reduction in fusion-stage latency, a 10.5\% improvement in mAP@50, and a 40.90\% improvement in $Q_{AB/F}$ compared to the dense CrossFuse baseline. There was, however, a peak memory utilization increase of 47.04\%. These findings demonstrate that reliability-informed patch-level fusion can significantly reduce inference latency while improving detection accuracy and preserving complementary multimodal structural information. While such outcomes support PACE's potential within the space for resource-constrained autonomous perception, there are multiple opportunities for PACE to be further developed both within and outside this area.
+
+\subsection{Future Improvements}
+
+PACE's increased memory requirements highlight an important tradeoff between computational load and resource usage, which is a critical consideration for low-SWaP deployed systems. The current method of evaluation also leaves profiling the proportion of patches selected for fusion and the resulting improvements in the performance metrics analyzed open for exploration. This may help identify if there is a threshold of diminishing returns for cross-attentive fusion and further increase PACE's efficiency. Additionally, PACE's evaluation is limited to IR-RGB vehicle detection under simulated sensor degradation conditions which leaves room for analyzing its generalizability to more involved perception tasks in operational environments. Future work on memory optimization, in-depth computational profiling, representative task evaluation, and deployment on edge systems with varying resource constraints would have the potential to strengthen PACE's applicability to autonomous perception systems. 
+
+
+% =========================================================
+% REFERENCES
+% =========================================================
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
